@@ -7,6 +7,7 @@
 
 # Runtime data & SQLite ledgers
 storage/
+storage_archive*
 *.db
 *.db-wal
 *.db-shm

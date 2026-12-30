@@ -95,6 +95,9 @@ def verify_password(password: str, stored_hash: str) -> bool:
     return hmac.compare_digest(actual, expected)
 
 
+_DUMMY_SCRYPT_HASH = hash_password("adhiksha-timing-equalizer-placeholder")
+
+
 class OfficerStore:
     """SQLite-backed local officer credential & RBAC store (never returns password hashes)."""
 
@@ -159,6 +162,8 @@ class OfficerStore:
                 (clean_user,),
             ).fetchone()
         if row is None:
+            # Equalize scrypt work factor to prevent username enumeration via timing.
+            verify_password(password, _DUMMY_SCRYPT_HASH)
             return None
         if not verify_password(password, str(row["password_hash"])):
             return None

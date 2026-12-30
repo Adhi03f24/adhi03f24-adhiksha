@@ -744,6 +744,8 @@ def resolve_case_entities(
                     metadata={
                         "issuer": apk.signing_cert_issuer or "",
                         "subject": apk.signing_cert_subject or "",
+                        "sig_scheme": apk.signing_cert_scheme or "",
+                        "serial_hex": apk.signing_cert_serial or "",
                         "valid_from": apk.signing_cert_valid_from,
                         "valid_to": apk.signing_cert_valid_to,
                     },

@@ -109,6 +109,7 @@ class LangChainProviderAdapter:
 
     def invoke_json(self, system_prompt: str, user_prompt: str, schema_name: str) -> dict[str, Any]:
         import json
+        import re
 
         # Deliberately pass plain message dicts — never bind shell or network tools.
         messages = [
@@ -117,11 +118,11 @@ class LangChainProviderAdapter:
         ]
         response = self._chat_model.invoke(messages)
         content = response.content if isinstance(response.content, str) else json.dumps(response.content)
-        text = content.strip()
-        if text.startswith("```"):
-            lines = text.splitlines()
-            if len(lines) >= 3:
-                text = "\n".join(lines[1:-1]).strip()
+        # Strip reasoning model <think>...</think> blocks before locating JSON.
+        text = re.sub(r"<think>.*?</think>", "", content, flags=re.DOTALL | re.IGNORECASE).strip()
+        fence_match = re.search(r"```(?:json)?\s*(.*?)\s*```", text, flags=re.DOTALL | re.IGNORECASE)
+        if fence_match:
+            text = fence_match.group(1).strip()
         try:
             parsed = json.loads(text)
         except json.JSONDecodeError:

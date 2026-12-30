@@ -31,10 +31,14 @@ class APKAnalysisResult(BaseModel):
     signing_cert_sha256: str | None = None
     signing_cert_issuer: str | None = None
     signing_cert_subject: str | None = None
+    signing_cert_scheme: str | None = None
+    signing_cert_serial: str | None = None
     signing_cert_valid_from: str | None = None
     signing_cert_valid_to: str | None = None
     hardcoded_urls: list[str] = Field(default_factory=list)
+    websocket_urls: list[str] = Field(default_factory=list)
     hardcoded_ips: list[str] = Field(default_factory=list)
+    ioc_provenance: list[dict[str, Any]] = Field(default_factory=list)
     telegram_bots_masked: list[dict[str, Any]] = Field(default_factory=list)
     firebase_urls: list[str] = Field(default_factory=list)
     embedded_api_keys_masked: list[dict[str, str]] = Field(default_factory=list)

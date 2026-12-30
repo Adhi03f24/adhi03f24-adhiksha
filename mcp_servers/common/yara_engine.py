@@ -82,7 +82,7 @@ def scan_bytes(
     payload: bytes,
     *,
     rules_dir: Path | None = None,
-    max_bytes: int = 10_485_760,
+    max_bytes: int = 26_214_400,
     timeout_s: int = 5,
 ) -> list[dict[str, Any]]:
     """Scan an in-memory byte buffer against compiled YARA rules with secret-redacted output."""
@@ -110,7 +110,7 @@ def scan_file(
     path: Path,
     *,
     rules_dir: Path | None = None,
-    max_bytes: int = 10_485_760,
+    max_bytes: int = 26_214_400,
     timeout_s: int = 5,
 ) -> list[dict[str, Any]]:
     """Read up to max_bytes from a file and scan against compiled YARA rules."""
@@ -124,8 +124,8 @@ def scan_zip_entries(
     archive_path: Path,
     *,
     rules_dir: Path | None = None,
-    max_entry_bytes: int = 10_485_760,
-    max_total_bytes: int = 52_428_800,
+    max_entry_bytes: int = 26_214_400,
+    max_total_bytes: int = 104_857_600,
     timeout_s: int = 5,
 ) -> list[dict[str, Any]]:
     """Safely decompress ZIP/APK entries via archive_guard and merge YARA matches across members."""

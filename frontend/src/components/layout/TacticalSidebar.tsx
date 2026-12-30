@@ -73,14 +73,14 @@ export function TacticalSidebar({ cases, mobileOpen, onCloseMobile }: TacticalSi
     <>
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-30 bg-black/60 lg:hidden"
+          className="fixed inset-0 z-40 bg-black/60 lg:hidden"
           onClick={onCloseMobile}
           aria-hidden="true"
         />
       )}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-hairline bg-panel pt-14 transition-transform lg:static lg:translate-x-0 lg:pt-0",
+          "fixed inset-y-0 left-0 z-50 flex h-full min-h-0 w-64 shrink-0 flex-col overflow-hidden border-r border-hairline bg-panel transition-transform lg:static lg:z-auto lg:h-full lg:translate-x-0",
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         )}
       >
@@ -98,7 +98,7 @@ export function TacticalSidebar({ cases, mobileOpen, onCloseMobile }: TacticalSi
           </button>
         </div>
 
-        <nav aria-label="Primary navigation" className="flex-1 overflow-y-auto px-2 py-3">
+        <nav aria-label="Primary navigation" className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-2 py-3">
           <div className="mb-1 px-2 font-mono text-[10px] font-semibold uppercase tracking-widest text-slate-500">
             Command
           </div>
@@ -124,8 +124,8 @@ export function TacticalSidebar({ cases, mobileOpen, onCloseMobile }: TacticalSi
 
           {activeCaseId && (
             <div className="mt-5">
-              <div className="mb-1 flex items-center justify-between px-2">
-                <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-cyanIntel">
+              <div className="mb-1 flex items-center justify-between gap-2 px-2">
+                <span className="shrink-0 font-mono text-[10px] font-semibold uppercase tracking-widest text-cyanIntel">
                   Case Focus
                 </span>
                 <span className="truncate font-mono text-[10px] text-slate-400">{activeCaseId}</span>
@@ -211,7 +211,7 @@ export function TacticalSidebar({ cases, mobileOpen, onCloseMobile }: TacticalSi
           </div>
         </nav>
 
-        <div className="border-t border-hairline px-3 py-2.5 font-mono text-[10px] text-slate-500">
+        <div className="shrink-0 border-t border-hairline px-3 py-2.5 font-mono text-[10px] text-slate-500">
           BNSS Sec 94 · BSA Sec 63 · STIX 2.1
         </div>
       </aside>

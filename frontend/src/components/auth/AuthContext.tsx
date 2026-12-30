@@ -44,6 +44,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } else {
         setOfficer(null);
         setAuthError(res.status === 401);
+        if (
+          res.status === 401 &&
+          typeof window !== "undefined" &&
+          window.location.pathname !== "/login"
+        ) {
+          window.location.replace("/login");
+        }
       }
     } catch {
       setOfficer(null);
@@ -60,8 +67,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     setOfficer(null);
-    await refreshOfficer();
-  }, [refreshOfficer]);
+    if (typeof window !== "undefined") {
+      window.location.replace("/login");
+    }
+  }, []);
 
   const authenticated =
     officer !== null &&

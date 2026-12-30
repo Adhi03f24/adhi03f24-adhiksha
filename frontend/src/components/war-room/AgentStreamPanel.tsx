@@ -105,23 +105,54 @@ export function AgentStreamPanel({ events, connectionState, lastSeq }: AgentStre
         ) : (
           <ol className="space-y-1.5">
             {filtered.map((evt) => {
+              const errCode =
+                typeof evt.payload?.error_code === "string"
+                  ? evt.payload.error_code.toUpperCase()
+                  : "";
+              const rawMsg =
+                typeof evt.payload?.message === "string"
+                  ? evt.payload.message
+                  : typeof evt.payload?.error === "string"
+                    ? evt.payload.error
+                    : "";
+              const combined = `${errCode} ${rawMsg}`.toUpperCase();
+              const isSandboxGated =
+                evt.type === "tool.failed" && combined.includes("SANDBOX_UNAVAILABLE");
+              const isUnconfiguredAdapter =
+                evt.type === "tool.failed" &&
+                (combined.includes("ADAPTER_UNCONFIGURED") ||
+                  combined.includes("API_KEY_UNCONFIGURED") ||
+                  combined.includes("NOT CONFIGURED"));
+              const isSsrfBlocked =
+                evt.type === "tool.failed" && combined.includes("SSRF_BLOCKED");
+              const isIntentionalGate =
+                isSandboxGated || isUnconfiguredAdapter || isSsrfBlocked;
               const isAlert =
                 evt.type === "security.injection_detected" ||
                 evt.type === "run.error" ||
-                evt.type === "tool.failed";
+                (evt.type === "tool.failed" && !isIntentionalGate);
               const isHitl = evt.type.startsWith("hitl.");
               const providerMode =
                 typeof evt.payload?.provider_mode === "string" ? evt.payload.provider_mode : null;
-              const summary =
-                typeof evt.payload?.summary === "string"
-                  ? evt.payload.summary
-                  : typeof evt.payload?.tool === "string"
-                    ? `${evt.payload.server ?? ""} · ${evt.payload.tool}`
-                    : typeof evt.payload?.message === "string"
-                      ? evt.payload.message
-                      : typeof evt.payload?.source_id === "string"
-                        ? `Neutralized injection flags in ${evt.payload.source_id}`
-                        : "";
+              const toolLabel =
+                typeof evt.payload?.tool === "string"
+                  ? `${evt.payload.server ?? ""} · ${evt.payload.tool}`
+                  : "";
+              const summary = isSandboxGated
+                ? `${toolLabel ? `${toolLabel} — ` : ""}Isolated Docker Sandbox Required (Fail-Closed)`
+                : isUnconfiguredAdapter
+                  ? `${toolLabel ? `${toolLabel} — ` : ""}Adapter Ready — Awaiting Authorized Agency Key`
+                  : isSsrfBlocked
+                    ? `${toolLabel ? `${toolLabel} — ` : ""}Blocked by SSRF Protection (Fail-Closed)`
+                    : typeof evt.payload?.summary === "string"
+                      ? evt.payload.summary
+                      : toolLabel
+                        ? toolLabel
+                        : typeof evt.payload?.message === "string"
+                          ? evt.payload.message
+                          : typeof evt.payload?.source_id === "string"
+                            ? `Neutralized injection flags in ${evt.payload.source_id}`
+                            : "";
 
               return (
                 <li
@@ -130,8 +161,8 @@ export function AgentStreamPanel({ events, connectionState, lastSeq }: AgentStre
                     "rounded border px-3 py-2",
                     isAlert
                       ? "border-crimsonCrit/50 bg-crimsonCrit/10"
-                      : isHitl
-                        ? "border-amberWarn/50 bg-amberWarn/10"
+                      : isHitl || isIntentionalGate
+                        ? "border-amberWarn/40 bg-amberWarn/5"
                         : "border-hairline bg-obsidian/80"
                   )}
                 >
@@ -145,16 +176,28 @@ export function AgentStreamPanel({ events, connectionState, lastSeq }: AgentStre
                         <span className="tabular-nums text-[10px] text-slate-500">#{evt.seq}</span>
                         {isAlert ? (
                           <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-crimsonCrit" aria-hidden="true" />
+                        ) : isIntentionalGate ? (
+                          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amberWarn" aria-hidden="true" />
                         ) : evt.type.startsWith("tool.") ? (
                           <Wrench className="h-3.5 w-3.5 shrink-0 text-cyanIntel" aria-hidden="true" />
                         ) : null}
                         <span
                           className={cn(
                             "truncate text-[11px] font-bold",
-                            isAlert ? "text-crimsonCrit" : isHitl ? "text-amberWarn" : "text-cyanIntel"
+                            isAlert
+                              ? "text-crimsonCrit"
+                              : isHitl || isIntentionalGate
+                                ? "text-amberWarn"
+                                : "text-cyanIntel"
                           )}
                         >
-                          {evt.type}
+                          {isSandboxGated
+                            ? "sandbox.gated"
+                            : isUnconfiguredAdapter
+                              ? "adapter.unconfigured"
+                              : isSsrfBlocked
+                                ? "ssrf.blocked"
+                                : evt.type}
                         </span>
                         <span className="rounded bg-elevated px-1.5 py-0.5 text-[10px] text-slate-300">
                           {evt.agent}

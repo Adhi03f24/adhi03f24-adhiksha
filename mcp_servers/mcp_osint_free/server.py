@@ -23,7 +23,7 @@ from mcp_servers.mcp_osint_free.threat_intel_tools import (
 )
 
 
-def create_server(host: str = "0.0.0.0", port: int = 8103) -> FastMCP:
+def create_server(host: str = "127.0.0.1", port: int = 8103) -> FastMCP:
     """Create and configure the mcp-osint-free FastMCP server with all 9 tools."""
     server = FastMCP("mcp-osint-free", stateless_http=True, host=host, port=port)
 
@@ -153,7 +153,7 @@ def main() -> None:
         default="stdio",
         help="MCP transport mode",
     )
-    parser.add_argument("--host", default="0.0.0.0", help="Bind host for streamable-http")
+    parser.add_argument("--host", default="127.0.0.1", help="Bind host for streamable-http")
     parser.add_argument("--port", type=int, default=8103, help="Bind port for streamable-http")
     args = parser.parse_args()
 

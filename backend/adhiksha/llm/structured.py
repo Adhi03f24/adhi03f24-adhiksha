@@ -38,27 +38,43 @@ def invoke_structured_safe(
         f"{system_prompt}\n"
         f"You MUST respond ONLY with a single JSON object conforming strictly to this JSON Schema:\n{schema_hint}"
     )
-    raw_dict = llm.invoke_json(
-        system_prompt=guided_prompt,
-        user_prompt=user_prompt,
-        schema_name=schema_name,
-    )
     try:
+        raw_dict = llm.invoke_json(
+            system_prompt=guided_prompt,
+            user_prompt=user_prompt,
+            schema_name=schema_name,
+        )
         return schema_cls.model_validate(raw_dict)
     except ValidationError as exc:
+        err_summary = "; ".join(
+            f"{'.'.join(str(p) for p in e.get('loc', ())) or 'root'}: {e.get('msg', 'invalid')}"
+            for e in exc.errors()[:3]
+        )
         # One bounded retry with exact validation error feedback for real-world LLM variance.
         retry_prompt = (
             f"{guided_prompt}\n"
-            f"Previous JSON failed validation ({exc.error_count()} errors). Fix and output ONLY valid JSON."
+            f"Previous JSON failed validation ({exc.error_count()} errors: {err_summary}). "
+            "Fix and output ONLY valid JSON."
         )
+    except (json.JSONDecodeError, LLMRouterError) as exc:
+        retry_prompt = (
+            f"{guided_prompt}\n"
+            f"Previous response was not valid JSON ({type(exc).__name__}). "
+            "Output ONLY a single valid JSON object with no prose or markdown."
+        )
+
+    try:
         raw_retry = llm.invoke_json(
             system_prompt=retry_prompt,
             user_prompt=user_prompt,
             schema_name=schema_name,
         )
-        try:
-            return schema_cls.model_validate(raw_retry)
-        except ValidationError as exc2:
-            raise LLMRouterError(
-                f"LLM output failed schema validation for {schema_cls.__name__}: {exc2.error_count()} errors ({exc2.errors()[:2]})"
-            ) from exc2
+        return schema_cls.model_validate(raw_retry)
+    except ValidationError as exc2:
+        raise LLMRouterError(
+            f"LLM output failed schema validation for {schema_cls.__name__}: {exc2.error_count()} errors ({exc2.errors()[:2]})"
+        ) from exc2
+    except (json.JSONDecodeError, LLMRouterError) as exc2:
+        raise LLMRouterError(
+            f"LLM failed to return valid JSON for {schema_cls.__name__}: {exc2}"
+        ) from exc2

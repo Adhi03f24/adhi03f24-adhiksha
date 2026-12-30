@@ -22,7 +22,7 @@ from mcp.server.fastmcp import FastMCP
 
 from adhiksha.config import get_settings
 from adhiksha.ledger.vault import compute_digests
-from adhiksha.schemas.enums import IOCType, ProviderMode
+from adhiksha.schemas.enums import ExecutionMode, IOCType, ProviderMode
 from adhiksha.security.archive_guard import (
     DEFAULT_MAX_ARCHIVE_BYTES,
     DEFAULT_MAX_ENTRY_BYTES,
@@ -34,6 +34,7 @@ from adhiksha.security.ioc_validator import validate_ioc
 from mcp_servers.common.envelope import ToolEnvelope, build_envelope, error_envelope
 from mcp_servers.common.yara_engine import compute_structural_fingerprint, scan_zip_entries
 from mcp_servers.mcp_apk_re.analyzer_androguard import (
+    extract_apk_certificates_with_androguard,
     extract_iocs_from_strings,
     has_valid_dalvik_dex_magic,
     parse_binary_axml_with_androguard,
@@ -41,6 +42,7 @@ from mcp_servers.mcp_apk_re.analyzer_androguard import (
 )
 from mcp_servers.mcp_apk_re.analyzer_elf import inspect_native_libraries
 from mcp_servers.mcp_apk_re.analyzer_jadx import decompile_with_jadx
+from mcp_servers.mcp_apk_re.static_c2_extractor import run_enhanced_static_c2_scan
 
 _ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
 _FORBIDDEN_XML_DECL_RE = re.compile(r"(?i)<!\s*(?:doctype|entity|element|attlist)\b")
@@ -486,7 +488,12 @@ def _compute_opcode_ngrams_hash(archive_path: Path, entry_names: list[str]) -> s
     return compute_structural_fingerprint(tokens)
 
 
-def _cert_to_dict(cert: x509.Certificate, *, loaded_via_pkcs7: bool) -> dict[str, Any]:
+def _cert_to_dict(
+    cert: x509.Certificate,
+    *,
+    loaded_via_pkcs7: bool,
+    scheme_override: str | None = None,
+) -> dict[str, Any]:
     cert_der = cert.public_bytes(serialization.Encoding.DER)
     sha256_hex = hashlib.sha256(cert_der).hexdigest()
     md5_hex = hashlib.md5(cert_der, usedforsecurity=False).hexdigest()
@@ -495,7 +502,9 @@ def _cert_to_dict(cert: x509.Certificate, *, loaded_via_pkcs7: bool) -> dict[str
     pub_key = cert.public_key()
     sig_hash_alg = cert.signature_hash_algorithm  # None for Ed25519 / Ed448 (RFC 8032 / 8410).
 
-    if loaded_via_pkcs7:
+    if scheme_override:
+        sig_scheme = scheme_override
+    elif loaded_via_pkcs7:
         sig_scheme = "v1_pkcs7"
     elif isinstance(pub_key, Ed25519PublicKey) or sig_hash_alg is None:
         sig_scheme = "v1_raw_x509_ed25519" if isinstance(pub_key, Ed25519PublicKey) else "v1_raw_x509_der"
@@ -516,6 +525,42 @@ def _cert_to_dict(cert: x509.Certificate, *, loaded_via_pkcs7: bool) -> dict[str
     }
 
 
+_ENFORCE_VAULT_CONTAINMENT = False
+
+
+def _validate_artifact_path(artifact_path: str) -> Path:
+    """Resolve artifact_path and enforce vault containment on HTTP MCP servers."""
+    candidate = Path(artifact_path).resolve()
+    if not _ENFORCE_VAULT_CONTAINMENT:
+        return candidate
+    settings = get_settings()
+    allowed_roots = [settings.vault_dir.resolve()]
+    mount_raw = settings.mcp_shared_vault_mount.strip()
+    if mount_raw:
+        allowed_roots.append(Path(mount_raw).resolve())
+    for root in allowed_roots:
+        try:
+            candidate.relative_to(root)
+            return candidate
+        except ValueError:
+            continue
+    raise ValueError("ARTIFACT_PATH_FORBIDDEN: path is outside configured vault mount")
+
+
+def _validate_rules_dir(rules_dir: str | None) -> Path | None:
+    if rules_dir is None:
+        return None
+    candidate = Path(rules_dir).resolve()
+    if not _ENFORCE_VAULT_CONTAINMENT:
+        return candidate
+    builtin_rules = (Path(__file__).resolve().parents[2] / "sandboxes" / "yara_rules").resolve()
+    try:
+        candidate.relative_to(builtin_rules)
+        return candidate
+    except ValueError:
+        raise ValueError("RULES_DIR_FORBIDDEN: custom rules_dir outside built-in rules directory") from None
+
+
 def _register_tools(server: FastMCP) -> None:
     @server.tool()
     def apk_compute_hashes_and_metadata(
@@ -525,14 +570,16 @@ def _register_tools(server: FastMCP) -> None:
         """Compute cryptographic hashes and validated ZIP metadata for an APK artifact."""
         tool_name = "apk_compute_hashes_and_metadata"
         started = time.monotonic()
-        path = Path(artifact_path)
         try:
+            path = _validate_artifact_path(artifact_path)
             inspection = inspect_zip_archive(path, max_archive_bytes=max_bytes)
-        except ArchiveSecurityError as exc:
+        except (ArchiveSecurityError, ValueError) as exc:
+            err_code = exc.error_code if isinstance(exc, ArchiveSecurityError) else "PATH_FORBIDDEN"
+            msg = exc.detail if isinstance(exc, ArchiveSecurityError) else str(exc)
             return error_envelope(
                 tool_name=tool_name,
-                error_code=exc.error_code,
-                message=exc.detail,
+                error_code=err_code,
+                message=msg,
                 provider_mode=ProviderMode.LIVE,
                 started_at=started,
                 tainted=False,
@@ -564,8 +611,8 @@ def _register_tools(server: FastMCP) -> None:
         """Parse AndroidManifest.xml (XXE-safe plain XML or optional AXML) and score permissions."""
         tool_name = "apk_extract_manifest_and_permissions"
         started = time.monotonic()
-        path = Path(artifact_path)
         try:
+            path = _validate_artifact_path(artifact_path)
             manifest_data, warnings = _parse_manifest_from_archive(path)
         except ArchiveSecurityError as exc:
             return error_envelope(
@@ -629,64 +676,82 @@ def _register_tools(server: FastMCP) -> None:
         """Extract signing certificate metadata via PKCS#7 with raw X.509 DER fallback."""
         tool_name = "apk_extract_signing_certificate"
         started = time.monotonic()
-        path = Path(artifact_path)
         try:
+            path = _validate_artifact_path(artifact_path)
             inspection = inspect_zip_archive(path)
-        except ArchiveSecurityError as exc:
+        except (ArchiveSecurityError, ValueError) as exc:
+            err_code = exc.error_code if isinstance(exc, ArchiveSecurityError) else "PATH_FORBIDDEN"
+            msg = exc.detail if isinstance(exc, ArchiveSecurityError) else str(exc)
             return error_envelope(
                 tool_name=tool_name,
-                error_code=exc.error_code,
-                message=exc.detail,
+                error_code=err_code,
+                message=msg,
                 provider_mode=ProviderMode.LIVE,
                 started_at=started,
                 tainted=True,
             )
 
         warnings: list[str] = list(inspection.warnings)
-        cert_entries = [
-            name
-            for name in inspection.entry_names
-            if name.upper().startswith("META-INF/") and name.lower().endswith(_SIG_CERT_EXTS)
-        ]
         certs: list[dict[str, Any]] = []
         seen_fps: set[str] = set()
 
-        with zipfile.ZipFile(path, mode="r") as zf:
-            for entry_name in cert_entries:
-                try:
-                    blob = safe_read_zip_member(
-                        zf,
-                        entry_name,
-                        max_entry_bytes=DEFAULT_MAX_ENTRY_BYTES,
-                    )
-                except ArchiveSecurityError as exc:
-                    warnings.append(f"cert_entry_skipped:{entry_name}:{exc.error_code}")
-                    continue
+        # 1. Primary path: APK Signature Scheme v3 -> v2 -> v1 DER extraction via androguard.
+        ag_certs, ag_warnings = extract_apk_certificates_with_androguard(path)
+        warnings.extend(ag_warnings)
+        for der_blob, scheme in ag_certs:
+            try:
+                cert_obj = x509.load_der_x509_certificate(der_blob)
+            except (ValueError, TypeError) as exc:
+                warnings.append(f"androguard_cert_parse_failed:{scheme}:{exc}")
+                continue
+            cert_dict = _cert_to_dict(cert_obj, loaded_via_pkcs7=False, scheme_override=scheme)
+            if cert_dict["sha256"] not in seen_fps:
+                seen_fps.add(cert_dict["sha256"])
+                certs.append(cert_dict)
 
-                loaded_via_pkcs7 = True
-                parsed_certs: list[x509.Certificate] = []
-                try:
-                    parsed_certs = list(pkcs7.load_der_pkcs7_certificates(blob))
-                except (ValueError, TypeError):
-                    parsed_certs = []
-
-                if not parsed_certs:
-                    loaded_via_pkcs7 = False
+        # 2. Fallback path: legacy v1 META-INF/*.RSA|*.DSA|*.EC (PKCS#7 or raw X.509 DER).
+        if not certs:
+            cert_entries = [
+                name
+                for name in inspection.entry_names
+                if name.upper().startswith("META-INF/") and name.lower().endswith(_SIG_CERT_EXTS)
+            ]
+            with zipfile.ZipFile(path, mode="r") as zf:
+                for entry_name in cert_entries:
                     try:
-                        parsed_certs = [x509.load_der_x509_certificate(blob)]
-                        warnings.append(f"raw_x509_der_fallback_used:{entry_name}")
-                    except (ValueError, TypeError) as exc:
-                        warnings.append(f"cert_parse_failed:{entry_name}:{exc}")
+                        blob = safe_read_zip_member(
+                            zf,
+                            entry_name,
+                            max_entry_bytes=DEFAULT_MAX_ENTRY_BYTES,
+                        )
+                    except ArchiveSecurityError as exc:
+                        warnings.append(f"cert_entry_skipped:{entry_name}:{exc.error_code}")
                         continue
 
-                for cert in parsed_certs:
-                    cert_dict = _cert_to_dict(cert, loaded_via_pkcs7=loaded_via_pkcs7)
-                    if cert_dict["sha256"] not in seen_fps:
-                        seen_fps.add(cert_dict["sha256"])
-                        certs.append(cert_dict)
+                    loaded_via_pkcs7 = True
+                    parsed_certs: list[x509.Certificate] = []
+                    try:
+                        parsed_certs = list(pkcs7.load_der_pkcs7_certificates(blob))
+                    except (ValueError, TypeError):
+                        parsed_certs = []
 
-        if not cert_entries:
-            warnings.append("no_v1_signing_certificate_entries_found")
+                    if not parsed_certs:
+                        loaded_via_pkcs7 = False
+                        try:
+                            parsed_certs = [x509.load_der_x509_certificate(blob)]
+                            warnings.append(f"raw_x509_der_fallback_used:{entry_name}")
+                        except (ValueError, TypeError) as exc:
+                            warnings.append(f"cert_parse_failed:{entry_name}:{exc}")
+                            continue
+
+                    for cert in parsed_certs:
+                        cert_dict = _cert_to_dict(cert, loaded_via_pkcs7=loaded_via_pkcs7)
+                        if cert_dict["sha256"] not in seen_fps:
+                            seen_fps.add(cert_dict["sha256"])
+                            certs.append(cert_dict)
+
+            if not cert_entries and not certs:
+                warnings.append("no_v1_signing_certificate_entries_found")
 
         return build_envelope(
             tool_name=tool_name,
@@ -716,9 +781,9 @@ def _register_tools(server: FastMCP) -> None:
                 tainted=True,
             )
         bounded_max_strings = min(max_strings, 50_000)
-        path = Path(artifact_path)
 
         try:
+            path = _validate_artifact_path(artifact_path)
             inspect_zip_archive(path)
             warnings: list[str] = []
             decompiler_used = "androguard_fallback"
@@ -742,24 +807,58 @@ def _register_tools(server: FastMCP) -> None:
                     max_strings=bounded_max_strings,
                 )
                 warnings.extend(fb_warnings)
-        except ArchiveSecurityError as exc:
+        except (ArchiveSecurityError, ValueError) as exc:
+            err_code = exc.error_code if isinstance(exc, ArchiveSecurityError) else "PATH_FORBIDDEN"
+            msg = exc.detail if isinstance(exc, ArchiveSecurityError) else str(exc)
             return error_envelope(
                 tool_name=tool_name,
-                error_code=exc.error_code,
-                message=exc.detail,
+                error_code=err_code,
+                message=msg,
                 provider_mode=ProviderMode.LIVE,
                 started_at=started,
                 tainted=True,
             )
 
         settings = get_settings()
+        exec_mode = ExecutionMode(settings.execution_mode)
         iocs = extract_iocs_from_strings(
             extracted_strings,
-            execution_mode=settings.execution_mode,
+            execution_mode=exec_mode,
         )
+        enhanced, enh_warnings = run_enhanced_static_c2_scan(
+            path,
+            dex_strings=extracted_strings,
+            execution_mode=exec_mode,
+        )
+        warnings.extend(enh_warnings)
+
+        def _merge(base: list[str], extra: list[str]) -> list[str]:
+            seen_m = set(base)
+            out_m = list(base)
+            for item in extra:
+                if item and item not in seen_m:
+                    seen_m.add(item)
+                    out_m.append(item)
+            return out_m
+
+        iocs["hardcoded_urls"] = _merge(iocs.get("hardcoded_urls", []), enhanced.get("hardcoded_urls", []))
+        iocs["hardcoded_ips"] = _merge(iocs.get("hardcoded_ips", []), enhanced.get("hardcoded_ips", []))
+        iocs["firebase_urls"] = _merge(iocs.get("firebase_urls", []), enhanced.get("firebase_urls", []))
+        iocs["upi_ids"] = _merge(iocs.get("upi_ids", []), enhanced.get("upi_ids", []))
+        iocs["phone_numbers"] = _merge(iocs.get("phone_numbers", []), enhanced.get("phone_numbers", []))
+        existing_bot_hashes = {str(b.get("token_sha256", "")) for b in iocs.get("telegram_bots", [])}
+        for bot in enhanced.get("telegram_bots", []):
+            sha = str(bot.get("token_sha256", ""))
+            if sha and sha not in existing_bot_hashes:
+                existing_bot_hashes.add(sha)
+                iocs.setdefault("telegram_bots", []).append(bot)
+
         data: dict[str, Any] = {
             "decompiler_used": decompiler_used,
             **iocs,
+            "websocket_urls": enhanced.get("websocket_urls", []),
+            "ioc_provenance": enhanced.get("ioc_provenance", []),
+            "static_c2_stats": enhanced.get("static_c2_stats", {}),
             "truncated": truncated,
         }
         return build_envelope(
@@ -779,17 +878,19 @@ def _register_tools(server: FastMCP) -> None:
         """Inspect ELF .so native libraries with pyelftools and optional Ghidra stub adapter."""
         tool_name = "apk_inspect_native_libraries"
         started = time.monotonic()
-        path = Path(artifact_path)
         try:
+            path = _validate_artifact_path(artifact_path)
             libraries, warnings = inspect_native_libraries(
                 path,
                 use_ghidra_stub=use_ghidra_stub,
             )
-        except ArchiveSecurityError as exc:
+        except (ArchiveSecurityError, ValueError) as exc:
+            err_code = exc.error_code if isinstance(exc, ArchiveSecurityError) else "PATH_FORBIDDEN"
+            msg = exc.detail if isinstance(exc, ArchiveSecurityError) else str(exc)
             return error_envelope(
                 tool_name=tool_name,
-                error_code=exc.error_code,
-                message=exc.detail,
+                error_code=err_code,
+                message=msg,
                 provider_mode=ProviderMode.LIVE,
                 started_at=started,
                 tainted=True,
@@ -812,19 +913,22 @@ def _register_tools(server: FastMCP) -> None:
         """Decompress APK entries safely, run YARA rules, and compute structural fingerprints."""
         tool_name = "apk_scan_yara_and_fingerprint"
         started = time.monotonic()
-        path = Path(artifact_path)
         try:
+            path = _validate_artifact_path(artifact_path)
+            validated_rules_dir = _validate_rules_dir(rules_dir)
             inspection = inspect_zip_archive(path)
             yara_matches = scan_zip_entries(
                 path,
-                rules_dir=Path(rules_dir) if rules_dir else None,
+                rules_dir=validated_rules_dir,
             )
             opcode_ngrams_hash = _compute_opcode_ngrams_hash(path, inspection.entry_names)
-        except ArchiveSecurityError as exc:
+        except (ArchiveSecurityError, ValueError) as exc:
+            err_code = exc.error_code if isinstance(exc, ArchiveSecurityError) else "PATH_FORBIDDEN"
+            msg = exc.detail if isinstance(exc, ArchiveSecurityError) else str(exc)
             return error_envelope(
                 tool_name=tool_name,
-                error_code=exc.error_code,
-                message=exc.detail,
+                error_code=err_code,
+                message=msg,
                 provider_mode=ProviderMode.LIVE,
                 started_at=started,
                 tainted=True,
@@ -883,14 +987,16 @@ def _register_tools(server: FastMCP) -> None:
         """Scan archive entries for build paths, Kotlin metadata, packer markers, and properties."""
         tool_name = "apk_list_archive_and_build_artifacts"
         started = time.monotonic()
-        path = Path(artifact_path)
         try:
+            path = _validate_artifact_path(artifact_path)
             inspection = inspect_zip_archive(path)
-        except ArchiveSecurityError as exc:
+        except (ArchiveSecurityError, ValueError) as exc:
+            err_code = exc.error_code if isinstance(exc, ArchiveSecurityError) else "PATH_FORBIDDEN"
+            msg = exc.detail if isinstance(exc, ArchiveSecurityError) else str(exc)
             return error_envelope(
                 tool_name=tool_name,
-                error_code=exc.error_code,
-                message=exc.detail,
+                error_code=err_code,
+                message=msg,
                 provider_mode=ProviderMode.LIVE,
                 started_at=started,
                 tainted=True,
@@ -1014,12 +1120,13 @@ def create_mcp_server(*, host: str = "127.0.0.1", port: int = 8101) -> FastMCP:
 
 
 mcp = create_mcp_server(
-    host=os.getenv("MCP_HOST", "0.0.0.0"),
+    host=os.getenv("MCP_HOST", "127.0.0.1"),
     port=int(os.getenv("MCP_PORT", "8101")),
 )
 
 
 def main() -> None:
+    global _ENFORCE_VAULT_CONTAINMENT
     parser = argparse.ArgumentParser(description="PROJECT ADHIKSHA mcp_apk_re FastMCP server")
     parser.add_argument(
         "--transport",
@@ -1027,10 +1134,12 @@ def main() -> None:
         default="stdio",
         help="MCP transport protocol",
     )
-    parser.add_argument("--host", default="0.0.0.0", help="Bind host for streamable-http")
+    parser.add_argument("--host", default="127.0.0.1", help="Bind host for streamable-http")
     parser.add_argument("--port", type=int, default=8101, help="Bind port for streamable-http")
     args = parser.parse_args()
 
+    if args.transport == "streamable-http":
+        _ENFORCE_VAULT_CONTAINMENT = True
     server = create_mcp_server(host=args.host, port=args.port)
     server.run(transport=args.transport)
 

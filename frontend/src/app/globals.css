@@ -21,10 +21,11 @@
 
 html,
 body {
+  height: 100%;
   background-color: var(--surface-obsidian);
   color: #e2e8f0;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-  overflow-x: hidden;
+  overflow: hidden;
 }
 
 * {
@@ -118,7 +119,19 @@ dialog::backdrop {
 }
 
 @media print {
+  html,
   body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  .app-shell-root,
+  .app-shell-body {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
     background: #ffffff !important;
     color: #0f172a !important;
   }
@@ -129,15 +142,21 @@ dialog::backdrop {
     display: none !important;
   }
   main {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: none !important;
     padding: 0 !important;
     margin: 0 !important;
   }
   .printable-notice {
+    overflow: visible !important;
     border: 2px solid #b45309 !important;
     background: #ffffff !important;
     color: #0f172a !important;
     box-shadow: none !important;
-    break-inside: avoid;
+    break-inside: auto !important;
   }
   .printable-notice .draft-watermark {
     display: flex !important;

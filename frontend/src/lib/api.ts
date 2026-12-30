@@ -60,6 +60,74 @@ function buildHeaders(extra?: HeadersInit): HeadersInit {
 
 const DEFAULT_TIMEOUT_MS = 20_000;
 const LONG_TIMEOUT_MS = 120_000;
+const UPLOAD_TIMEOUT_MS = 600_000; // 10 min for large remote multipart uploads (>180 MB)
+
+export type UploadPhase = "uploading" | "processing";
+
+export interface UploadProgressEvent {
+  loaded: number;
+  total: number;
+  percent: number;
+  bytesPerSecond: number;
+  etaSeconds: number | null;
+  phase: UploadPhase;
+}
+
+export interface UploadArtifactOptions {
+  signal?: AbortSignal;
+  timeoutMs?: number;
+  onProgress?: (progress: UploadProgressEvent) => void;
+}
+
+function parseErrorEnvelope(status: number, statusText: string, rawText: string): ErrorEnvelope {
+  let env: ErrorEnvelope = {
+    error_code: status === 413 ? "FILE_TOO_LARGE" : `HTTP_${status}`,
+    message:
+      status === 413
+        ? "Uploaded file exceeds the server maximum upload size."
+        : statusText || "Request failed",
+  };
+  if (!rawText) return env;
+  try {
+    const parsed = JSON.parse(rawText) as Partial<ErrorEnvelope> & {
+      detail?: string | Array<{ msg?: string; loc?: Array<string | number> }>;
+    };
+    if (parsed.message || parsed.error_code) {
+      env = {
+        error_code: parsed.error_code || env.error_code,
+        message: parsed.message || env.message,
+        case_id: parsed.case_id,
+        details: parsed.details,
+        trace_id: parsed.trace_id,
+      };
+    } else if (Array.isArray(parsed.detail) && parsed.detail.length > 0) {
+      const summary = parsed.detail
+        .map((d) => `${Array.isArray(d.loc) ? d.loc.join(".") : "field"}: ${d.msg ?? "invalid"}`)
+        .join("; ");
+      env = { error_code: status === 413 ? "FILE_TOO_LARGE" : `HTTP_${status}`, message: summary };
+    } else if (typeof parsed.detail === "string" && parsed.detail.trim()) {
+      env = {
+        error_code: status === 413 ? "FILE_TOO_LARGE" : `HTTP_${status}`,
+        message: parsed.detail,
+      };
+    }
+  } catch {
+    // keep default error envelope for non-JSON proxy/gateway responses
+  }
+  return env;
+}
+
+function estimateFormDataSize(formData: FormData): number {
+  let total = 0;
+  formData.forEach((value) => {
+    if (typeof value === "string") {
+      total += value.length;
+    } else {
+      total += value.size;
+    }
+  });
+  return total;
+}
 
 async function apiFetch<T>(
   path: string,
@@ -90,25 +158,8 @@ async function apiFetch<T>(
     clearTimeout(timer);
   }
   if (!res.ok) {
-    let env: ErrorEnvelope = {
-      error_code: `HTTP_${res.status}`,
-      message: res.statusText || "Request failed",
-    };
-    try {
-      const parsed = (await res.json()) as Partial<ErrorEnvelope>;
-      if (parsed.message || parsed.error_code) {
-        env = {
-          error_code: parsed.error_code || env.error_code,
-          message: parsed.message || env.message,
-          case_id: parsed.case_id,
-          details: parsed.details,
-          trace_id: parsed.trace_id,
-        };
-      }
-    } catch {
-      // keep default error envelope
-    }
-    throw new AdhikshaApiError(res.status, env);
+    const rawText = await res.text().catch(() => "");
+    throw new AdhikshaApiError(res.status, parseErrorEnvelope(res.status, res.statusText, rawText));
   }
   return (await res.json()) as T;
 }
@@ -162,15 +213,179 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
-  uploadArtifact: async (formData: FormData) =>
-    apiFetch<{ case_id: string; status: string; ledger_seq: number }>(
-      "/api/v1/cases/upload",
-      {
-        method: "POST",
-        body: formData,
-      },
-      LONG_TIMEOUT_MS
-    ),
+  uploadArtifact: (
+    formData: FormData,
+    options?: UploadArtifactOptions
+  ): Promise<{ case_id: string; status: string; ledger_seq: number }> => {
+    const timeoutMs = options?.timeoutMs ?? UPLOAD_TIMEOUT_MS;
+    const onProgress = options?.onProgress;
+    const signal = options?.signal;
+    const fallbackTotal = estimateFormDataSize(formData);
+
+    return new Promise((resolve, reject) => {
+      if (signal?.aborted) {
+        reject(
+          new AdhikshaApiError(499, {
+            error_code: "UPLOAD_CANCELLED",
+            message: "Upload cancelled by operator.",
+          })
+        );
+        return;
+      }
+
+      const xhr = new XMLHttpRequest();
+      let settled = false;
+      const startTime = performance.now();
+      let lastSampleTime = startTime;
+      let lastLoaded = 0;
+      let smoothedBps = 0;
+
+      const onAbortSignal = () => {
+        if (!settled) {
+          xhr.abort();
+        }
+      };
+
+      const cleanup = () => {
+        if (signal) {
+          signal.removeEventListener("abort", onAbortSignal);
+        }
+      };
+
+      const settleResolve = (value: { case_id: string; status: string; ledger_seq: number }) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(value);
+      };
+
+      const settleReject = (err: Error) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(err);
+      };
+
+      xhr.open("POST", `${PROXY_BASE_URL}/api/v1/cases/upload`, true);
+      xhr.withCredentials = true;
+      xhr.timeout = timeoutMs;
+      xhr.setRequestHeader("Accept", "application/json");
+
+      if (signal) {
+        signal.addEventListener("abort", onAbortSignal, { once: true });
+      }
+
+      xhr.upload.onprogress = (ev: ProgressEvent) => {
+        if (!onProgress) return;
+        const now = performance.now();
+        const total = ev.lengthComputable && ev.total > 0 ? ev.total : fallbackTotal;
+        const loaded = total > 0 ? Math.min(ev.loaded, total) : ev.loaded;
+        const dt = (now - lastSampleTime) / 1000;
+
+        if (dt >= 0.08) {
+          const deltaBytes = loaded - lastLoaded;
+          if (deltaBytes >= 0) {
+            const instantBps = deltaBytes / dt;
+            const alpha = 0.28;
+            smoothedBps = smoothedBps === 0 ? instantBps : alpha * instantBps + (1 - alpha) * smoothedBps;
+          }
+          lastSampleTime = now;
+          lastLoaded = loaded;
+        } else if (smoothedBps === 0) {
+          const elapsed = (now - startTime) / 1000;
+          if (elapsed > 0.05 && loaded > 0) {
+            smoothedBps = loaded / elapsed;
+          }
+        }
+
+        const isDoneSending = total > 0 && loaded >= total;
+        const percent = total > 0 ? Math.min(100, Math.round((loaded / total) * 1000) / 10) : 0;
+        const remaining = total > 0 ? Math.max(0, total - loaded) : 0;
+        const etaSeconds = isDoneSending
+          ? 0
+          : smoothedBps > 0 && total > 0
+            ? remaining / smoothedBps
+            : null;
+
+        onProgress({
+          loaded,
+          total,
+          percent,
+          bytesPerSecond: smoothedBps,
+          etaSeconds,
+          phase: isDoneSending ? "processing" : "uploading",
+        });
+      };
+
+      xhr.upload.onload = () => {
+        if (!onProgress) return;
+        const elapsed = Math.max(0.001, (performance.now() - startTime) / 1000);
+        const finalTotal = fallbackTotal > lastLoaded ? fallbackTotal : lastLoaded;
+        onProgress({
+          loaded: finalTotal,
+          total: finalTotal,
+          percent: 100,
+          bytesPerSecond: smoothedBps || (finalTotal > 0 ? finalTotal / elapsed : 0),
+          etaSeconds: 0,
+          phase: "processing",
+        });
+      };
+
+      xhr.onload = () => {
+        const rawText = xhr.responseText ?? "";
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            const parsed = JSON.parse(rawText) as {
+              case_id: string;
+              status: string;
+              ledger_seq: number;
+            };
+            settleResolve(parsed);
+          } catch {
+            settleReject(
+              new AdhikshaApiError(502, {
+                error_code: "INVALID_RESPONSE",
+                message: "Server returned an unexpected non-JSON response.",
+              })
+            );
+          }
+          return;
+        }
+        settleReject(
+          new AdhikshaApiError(xhr.status, parseErrorEnvelope(xhr.status, xhr.statusText, rawText))
+        );
+      };
+
+      xhr.onerror = () => {
+        settleReject(
+          new AdhikshaApiError(0, {
+            error_code: "NETWORK_ERROR",
+            message: "Network error during upload. Check connectivity and try again.",
+          })
+        );
+      };
+
+      xhr.ontimeout = () => {
+        settleReject(
+          new AdhikshaApiError(408, {
+            error_code: "REQUEST_TIMEOUT",
+            message: `Upload timed out after ${Math.round(timeoutMs / 1000)}s.`,
+          })
+        );
+      };
+
+      xhr.onabort = () => {
+        settleReject(
+          new AdhikshaApiError(499, {
+            error_code: "UPLOAD_CANCELLED",
+            message: "Upload cancelled by operator.",
+          })
+        );
+      };
+
+      xhr.send(formData);
+    });
+  },
 
   loadDemoFixture: (fixtureId: string, autoRun = true) =>
     apiFetch<{ case_id: string; fixture_id: string; status: string }>(

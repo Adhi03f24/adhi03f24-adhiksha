@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 from typing import Any
 
@@ -34,6 +35,7 @@ from adhiksha.schemas.enums import (
 from adhiksha.schemas.graph import OpsecLink
 from adhiksha.schemas.ledger import LedgerRef
 from adhiksha.schemas.state import InvestigationState
+from adhiksha.security.firewall import sanitize_untrusted_text
 
 
 class _ActionSynthOut(BaseModel):
@@ -158,21 +160,52 @@ async def run_action_agent(
     leads = _build_ranked_leads(weakest, pmode, valid_tool_ids, node_mode_map, tool_mode_map)
 
     # Tool-free LLM hypothesis synthesis + strict citation verifier.
-    llm = build_llm(settings, role="action")
+    gaps: list[DataGapItem] = []
+    top_label_raw = weakest[0].display_label if weakest else "None"
+    label_wrapper = sanitize_untrusted_text(
+        top_label_raw,
+        source_id=f"action:{case_id}:top_opsec_link",
+        tool_call_id=f"action_synth_{case_id}",
+    )
     synth_prompt = (
         f"Case: {case_id} | Category: {state['crime_category'].value}\n"
         f"Syndicate: {gs.primary_syndicate_id if gs else 'None'}\n"
-        f"Top OPSEC link: {weakest[0].display_label if weakest else 'None'}\n"
+        f"Top OPSEC link:\n{label_wrapper.wrapped_xml}\n"
         f"Valid tool_call_ids: {sorted(valid_tool_ids)[:20]}"
     )
-    raw_hyp = invoke_structured_safe(
-        llm,
-        system_prompt=ACTION_SYSTEM_PROMPT,
-        user_prompt=synth_prompt,
-        schema_cls=_ActionSynthOut,
-        schema_name="action_hypothesis",
-    )
-    gaps: list[DataGapItem] = []
+    try:
+        llm = build_llm(settings, role="action")
+        raw_hyp = await asyncio.to_thread(
+            invoke_structured_safe,
+            llm,
+            system_prompt=ACTION_SYSTEM_PROMPT,
+            user_prompt=synth_prompt,
+            schema_cls=_ActionSynthOut,
+            schema_name="action_hypothesis",
+            require_untrusted_delimiter=True,
+        )
+    except Exception as exc:
+        gaps.append(
+            DataGapItem(
+                source="action_agent.llm_synthesis",
+                reason=f"Action LLM synthesis unavailable ({type(exc).__name__}: {str(exc)[:200]})",
+                impact="low",
+                remediation_hint="Used deterministic evidence-grounded hypothesis fallback.",
+            )
+        )
+        raw_hyp = _ActionSynthOut(
+            statement=(
+                "Evidence-grounded summary compiled from validated forensic artifacts and graph links "
+                f"({len(leads)} ranked lead(s), {len(valid_tool_ids)} verified tool call(s))."
+            ),
+            opsec_mistake_summary=(
+                weakest[0].rationale
+                if weakest
+                else "Review extracted IOCs and data gaps for next statutory follow-up steps."
+            ),
+            supporting_tool_call_ids=sorted(valid_tool_ids)[:6],
+            contradicting_or_gap_notes=["Verify restricted KYC/CDR data strictly via Section 94 BNSS notice."],
+        )
     verified_citations = [cid for cid in raw_hyp.supporting_tool_call_ids if cid in valid_tool_ids]
     stripped = [cid for cid in raw_hyp.supporting_tool_call_ids if cid not in valid_tool_ids]
     if stripped:

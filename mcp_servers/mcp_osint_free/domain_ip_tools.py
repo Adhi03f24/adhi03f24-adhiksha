@@ -512,7 +512,8 @@ def _detect_cdn_provider(records: dict[str, list[str]]) -> str | None:
 
 async def _default_dns_query(domain: str, rtype: str) -> list[str]:
     resolver = dns.asyncresolver.Resolver()
-    resolver.lifetime = 5.0
+    resolver.timeout = 2.0
+    resolver.lifetime = 3.0
     try:
         answer = await resolver.resolve(domain, rtype)
         return [rdata.to_text().strip('"') for rdata in answer]
@@ -597,18 +598,23 @@ async def dns_and_subdomain_enum(
             ],
         )
 
-    # Live mode: dnspython record queries + optional crt.sh CT log lookup.
+    # Live mode: dnspython record queries in parallel + optional crt.sh CT log lookup.
     query_fn = dns_query_fn or _default_dns_query
     records: dict[str, list[str]] = {rtype: [] for rtype in _DNS_RECORD_TYPES}
     warnings: list[str] = []
     dns_errors = 0
-    for rtype in _DNS_RECORD_TYPES:
-        try:
-            values = await query_fn(norm_domain, rtype)
-            records[rtype] = [str(v) for v in values]
-        except (dns.exception.DNSException, OSError, TimeoutError) as exc:
+    results = await asyncio.gather(
+        *(query_fn(norm_domain, rtype) for rtype in _DNS_RECORD_TYPES),
+        return_exceptions=True,
+    )
+    for rtype, res in zip(_DNS_RECORD_TYPES, results, strict=True):
+        if isinstance(res, (dns.exception.DNSException, OSError, TimeoutError)):
             dns_errors += 1
-            warnings.append(f"DNS {rtype} query failed for {norm_domain}: {exc}")
+            warnings.append(f"DNS {rtype} query failed for {norm_domain}: {res}")
+        elif isinstance(res, BaseException):
+            raise res
+        else:
+            records[rtype] = [str(v) for v in res]
 
     crtsh_subdomains: list[str] = []
     cert_issuers: list[str] = []
@@ -851,6 +857,7 @@ async def ip_geo_asn_lookup(
         try:
             payload, _headers, _final_url = await safe_http_get_json(
                 fallback_url,
+                timeout_s=6.0,
                 transport=transport,
                 ssrf_resolver=ssrf_resolver,
                 execution_mode=ExecutionMode.LIVE,

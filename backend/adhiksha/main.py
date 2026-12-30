@@ -115,9 +115,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         CORSMiddleware,
         allow_origins=cfg.cors_origins_list,
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-API-Key", "X-Request-ID", "Accept"],
     )
+
+    @app.middleware("http")
+    async def security_headers_middleware(request: Request, call_next: object) -> object:
+        response = await call_next(request)  # type: ignore[operator]
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        if request.url.path.startswith("/api/"):
+            response.headers.setdefault("Cache-Control", "no-store")
+        return response
 
     @app.exception_handler(APIError)
     async def api_error_handler(request: Request, exc: APIError) -> JSONResponse:
@@ -130,6 +140,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             trace_id=f"tr_{uuid.uuid4().hex[:12]}",
         )
         return JSONResponse(status_code=exc.status_code, content=body.model_dump(mode="json"))
+
+    @app.exception_handler(Exception)
+    async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+        del request, exc
+        body = ErrorResponse(
+            error_code="INTERNAL_SERVER_ERROR",
+            message="An internal server error occurred.",
+            trace_id=f"tr_{uuid.uuid4().hex[:12]}",
+        )
+        return JSONResponse(status_code=500, content=body.model_dump(mode="json"))
 
     app.include_router(routes_health.router)
     app.include_router(routes_auth.router)

@@ -59,20 +59,20 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <AuthProvider>
       <ToastProvider>
-        <div className="flex min-h-screen flex-col bg-obsidian text-slate-100">
+        <div className="app-shell-root flex h-screen supports-[height:100dvh]:h-dvh flex-col overflow-hidden bg-obsidian text-slate-100 print:block print:h-auto print:overflow-visible print:bg-white print:text-slate-900">
           <TopCommandBar
             health={health}
             apiReachable={apiReachable}
             onOpenPalette={() => setPaletteOpen(true)}
             onToggleSidebar={() => setMobileOpen((p) => !p)}
           />
-          <div className="flex min-h-0 flex-1">
+          <div className="app-shell-body flex min-h-0 flex-1 overflow-hidden print:block print:h-auto print:overflow-visible">
             <TacticalSidebar
               cases={cases}
               mobileOpen={mobileOpen}
               onCloseMobile={() => setMobileOpen(false)}
             />
-            <main className="tactical-grid min-w-0 flex-1 overflow-x-hidden p-4 sm:p-5">
+            <main className="tactical-grid min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain px-4 pb-10 pt-4 sm:px-5 sm:pb-12 sm:pt-5 print:h-auto print:overflow-visible print:bg-none print:p-0">
               {children}
             </main>
           </div>

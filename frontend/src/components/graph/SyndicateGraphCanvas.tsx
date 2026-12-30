@@ -329,8 +329,8 @@ export function SyndicateGraphCanvas({
       <div ref={containerRef} className="h-full w-full" aria-label="Interactive Syndicate Knowledge Graph" />
 
       {nodes.length === 0 && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-slate-500">
-          No graph nodes match the current filters.
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs text-slate-400">
+          No graph entities extracted yet.
         </div>
       )}
     </div>

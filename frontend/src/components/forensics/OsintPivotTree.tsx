@@ -63,19 +63,33 @@ export function OsintPivotTree({
       {dataGaps.length > 0 && (
         <div className="rounded-lg border border-amberWarn/40 bg-amberWarn/5 p-4">
           <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-amberWarn">
-            Recorded Data Gaps ({dataGaps.length})
+            Recorded Intelligence Gaps &amp; Fail-Closed States ({dataGaps.length})
           </h3>
           <ul className="mt-2 space-y-1.5 text-xs">
-            {dataGaps.map((g, i) => (
-              <li key={i} className="rounded border border-hairline bg-obsidian/70 px-3 py-2">
-                <div className="flex items-center justify-between font-mono text-[11px]">
-                  <span className="text-slate-100">{g.source}</span>
-                  <StatusChip status={g.impact} size="xs" />
-                </div>
-                <p className="mt-0.5 text-slate-300">{g.reason}</p>
-                <p className="mt-0.5 text-[11px] text-slate-400">Hint: {g.remediation_hint}</p>
-              </li>
-            ))}
+            {dataGaps.map((g, i) => {
+              const upper = `${g.source} ${g.reason}`.toUpperCase();
+              const friendlyTag = upper.includes("SANDBOX_UNAVAILABLE")
+                ? "Isolated Docker Sandbox Required (Fail-Closed)"
+                : upper.includes("ADAPTER_UNCONFIGURED") ||
+                    upper.includes("API_KEY_UNCONFIGURED") ||
+                    upper.includes("NOT CONFIGURED")
+                  ? "Adapter Ready — Awaiting Authorized Agency Key"
+                  : upper.includes("PACKER_DETECTOR") || upper.includes("COMMERCIAL PACKER")
+                    ? "Dynamic Unpacking Handoff Recommended"
+                    : null;
+              return (
+                <li key={i} className="rounded border border-hairline bg-obsidian/70 px-3 py-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
+                    <span className="text-slate-100">{friendlyTag ?? g.source}</span>
+                    <StatusChip status={g.impact} size="xs" />
+                  </div>
+                  <p className="mt-0.5 text-slate-300">{g.reason}</p>
+                  <p className="mt-0.5 text-[11px] text-slate-400">
+                    {friendlyTag ? `${g.source} · ` : ""}Action: {g.remediation_hint}
+                  </p>
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}

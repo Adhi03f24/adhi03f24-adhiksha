@@ -23,4 +23,16 @@ CREATE TABLE IF NOT EXISTS ledger_anchors (
     actor_id              TEXT NOT NULL DEFAULT 'system'
 );
 
+CREATE TRIGGER IF NOT EXISTS trg_ledger_anchors_no_update
+BEFORE UPDATE ON ledger_anchors
+BEGIN
+    SELECT RAISE(ABORT, 'ledger_anchors is append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_ledger_anchors_no_delete
+BEFORE DELETE ON ledger_anchors
+BEGIN
+    SELECT RAISE(ABORT, 'ledger_anchors is append-only');
+END;
+
 CREATE INDEX IF NOT EXISTS idx_cases_unit_priority ON cases(investigating_unit, priority, archived);

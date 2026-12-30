@@ -18,7 +18,7 @@ from mcp_servers.mcp_govt_adapters.interfaces import (
 )
 from mcp_servers.mcp_govt_adapters.registry import AdapterRegistry
 
-DEFAULT_HOST = "0.0.0.0"
+DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8104
 
 mcp = FastMCP(

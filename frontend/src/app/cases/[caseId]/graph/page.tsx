@@ -29,7 +29,7 @@ export default function SyndicateGraphPage({
   const { caseId: rawCaseId } = use(params);
   const caseId = decodeURIComponent(rawCaseId);
 
-  const [viewScope, setViewScope] = useState<"case" | "global">("global");
+  const [viewScope, setViewScope] = useState<"case" | "global">("case");
   const [excludeSupernodes, setExcludeSupernodes] = useState(true);
   const [enabledTypes, setEnabledTypes] = useState<Set<NodeLabel>>(() => new Set(ALL_TYPES));
   const [showFilters, setShowFilters] = useState(true);

@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import sqlite3
+import threading
+import time
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from adhiksha.api.deps import (
@@ -19,6 +21,40 @@ from adhiksha.api.deps import (
 from adhiksha.security.auth import Role
 
 router = APIRouter(prefix="/api/v1", tags=["auth"])
+
+_LOGIN_WINDOW_S = 60.0
+_LOGIN_MAX_FAILURES = 10
+_login_failures: dict[str, list[float]] = {}
+_login_lock = threading.Lock()
+
+
+def _check_login_rate_limit(bucket: str) -> None:
+    now = time.monotonic()
+    with _login_lock:
+        recent = [t for t in _login_failures.get(bucket, []) if now - t < _LOGIN_WINDOW_S]
+        if recent:
+            _login_failures[bucket] = recent
+        else:
+            _login_failures.pop(bucket, None)
+        if len(recent) >= _LOGIN_MAX_FAILURES:
+            raise APIError(
+                status_code=429,
+                error_code="RATE_LIMITED",
+                message="Too many failed login attempts. Please retry shortly.",
+            )
+
+
+def _record_login_failure(bucket: str) -> None:
+    now = time.monotonic()
+    with _login_lock:
+        recent = [t for t in _login_failures.get(bucket, []) if now - t < _LOGIN_WINDOW_S]
+        recent.append(now)
+        _login_failures[bucket] = recent
+
+
+def _clear_login_failures(bucket: str) -> None:
+    with _login_lock:
+        _login_failures.pop(bucket, None)
 
 
 class LoginRequest(BaseModel):
@@ -42,15 +78,21 @@ class WSTicketRequest(BaseModel):
 @router.post("/auth/login")
 def login_officer(
     body: LoginRequest,
+    request: Request,
     container: AppContainer = Depends(get_container),
 ) -> dict[str, Any]:
+    client_ip = request.client.host if request.client else "unknown"
+    bucket = f"{client_ip}:{body.username.strip().lower()}"
+    _check_login_rate_limit(bucket)
     officer = container.officer_store.authenticate(body.username, body.password)
     if officer is None:
+        _record_login_failure(bucket)
         raise APIError(
             status_code=401,
             error_code="INVALID_CREDENTIALS",
             message="Invalid username or password.",
         )
+    _clear_login_failures(bucket)
     token, expires_in = container.token_manager.issue_access_token(officer)
     return {
         "access_token": token,

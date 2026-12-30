@@ -22,6 +22,10 @@ _SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
         re.compile(r"\b(?:bot)?(\d{6,12}:[A-Za-z0-9_-]{20,64})\b"),
     ),
     (
+        "freeai_api_key",
+        re.compile(r"\b(fai_[A-Za-z0-9_\-]{20,})\b"),
+    ),
+    (
         "google_api_key",
         re.compile(r"\b(AIza[0-9A-Za-z\-_]{35})\b"),
     ),
@@ -36,6 +40,12 @@ _SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     (
         "aws_access_key",
         re.compile(r"\b(AKIA[0-9A-Z]{16})\b"),
+    ),
+    (
+        "shodan_or_censys_kv_secret",
+        re.compile(
+            r"(?i)\b(shodan[_-]?api[_-]?key|censys[_-]?api[_-]?(?:id|secret))['\"]?\s*[:=]\s*['\"]?([A-Za-z0-9\-._]{16,})['\"]?"
+        ),
     ),
     (
         "bearer_token",
@@ -93,7 +103,7 @@ def redact_secrets(text: str) -> tuple[str, list[RedactionMatch]]:
                 masked, digest = mask_telegram_token(raw)
                 matches.append(RedactionMatch(kind=_kind, masked_value=masked, sha256_hash=digest))
                 return f"{masked}[sha256:{digest[:12]}]"
-            if _kind == "generic_kv_secret":
+            if _kind in {"generic_kv_secret", "shodan_or_censys_kv_secret"}:
                 key_name, secret_val = match.group(1), match.group(2)
                 digest = hash_secret(secret_val)
                 masked = mask_token(secret_val, prefix_len=3, suffix_len=3)
@@ -135,10 +145,22 @@ _SENSITIVE_KEY_NAMES = {
     "etherscan_api_key",
     "trongrid_api_key",
     "shodan_api_key",
+    "censys_api_id",
     "censys_api_secret",
     "vllm_api_key",
     "neo4j_password",
     "adhiksha_api_key",
+    "jwt_secret_key",
+    "ledger_signing_key_b64",
+    "ledger_postgres_dsn",
+    "local_officer_bootstrap_password",
+    "redis_url",
+    "access_token",
+    "refresh_token",
+    "ws_ticket",
+    "cookie",
+    "set-cookie",
+    "x-api-key",
 }
 
 

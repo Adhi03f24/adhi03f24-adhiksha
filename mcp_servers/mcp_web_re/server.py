@@ -26,7 +26,7 @@ from mcp_servers.mcp_web_re.tls_and_favicon import (
     extract_tls_certificate,
 )
 
-DEFAULT_HOST = "0.0.0.0"
+DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8102
 _HTML_TAG_RE = re.compile(r"<\s*([a-zA-Z][a-zA-Z0-9-]*)\b")
 _FORM_TAG_RE = re.compile(r"<form\b[^>]*>", re.IGNORECASE)

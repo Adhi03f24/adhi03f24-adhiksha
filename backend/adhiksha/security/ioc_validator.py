@@ -508,11 +508,15 @@ def extract_iocs_from_text(
             _add(validated)
             claimed_spans.append(m.span())
 
-    # 6. UPI VPAs.
+    # 6. UPI VPAs (filter obvious random 2-char binary noise during passive text extraction).
     for m in _EXTRACT_UPI_RE.finditer(text):
         if _overlaps(m.span(), claimed_spans) or _overlaps(m.span(), email_spans):
             continue
-        validated = validate_ioc(IOCType.UPI_ID, m.group(0), execution_mode=mode)
+        candidate = m.group(0)
+        local, handle = candidate.lower().split("@", 1)
+        if len(local) < 3 or len(handle) < 3 or not handle.isalpha():
+            continue
+        validated = validate_ioc(IOCType.UPI_ID, candidate, execution_mode=mode)
         if validated is not None:
             _add(validated)
             claimed_spans.append(m.span())

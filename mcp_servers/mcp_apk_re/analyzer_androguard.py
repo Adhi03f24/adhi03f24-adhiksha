@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import ipaddress
 import re
 import zipfile
@@ -69,9 +70,17 @@ def has_valid_dalvik_dex_magic(dex_bytes: bytes) -> bool:
     return len(dex_bytes) >= 8 and dex_bytes[:4] == b"dex\n"
 
 
+def _silence_androguard_loguru() -> None:
+    with contextlib.suppress(Exception):
+        from loguru import logger as _loguru_logger  # type: ignore[import-untyped]
+
+        _loguru_logger.disable("androguard")
+
+
 def parse_binary_axml_with_androguard(manifest_bytes: bytes) -> bytes | None:
     """Attempt binary AXML decoding via optional androguard installation."""
     try:
+        _silence_androguard_loguru()
         from androguard.core.axml import AXMLPrinter  # type: ignore[import-untyped]
 
         printer = AXMLPrinter(manifest_bytes)
@@ -83,6 +92,71 @@ def parse_binary_axml_with_androguard(manifest_bytes: bytes) -> bytes | None:
         return ET.tostring(xml_obj, encoding="utf-8", xml_declaration=True)
     except Exception:
         return None
+
+
+def extract_apk_certificates_with_androguard(
+    apk_path: Path,
+) -> tuple[list[tuple[bytes, str]], list[str]]:
+    """Extract DER signing certificates in priority order: v3 -> v2 -> v1."""
+    warnings: list[str] = []
+    try:
+        _silence_androguard_loguru()
+        from androguard.core.apk import APK  # type: ignore[import-untyped]
+    except ImportError:
+        return [], ["androguard_unavailable_for_v2_v3_certs"]
+
+    try:
+        apk_obj = APK(str(apk_path))
+    except Exception as exc:
+        return [], [f"androguard_apk_open_failed:{type(exc).__name__}"]
+
+    def _collect(method_name: str) -> list[bytes]:
+        fn = getattr(apk_obj, method_name, None)
+        if not callable(fn):
+            return []
+        try:
+            raw_list = fn()
+        except Exception as exc:
+            warnings.append(f"{method_name}_failed:{type(exc).__name__}")
+            return []
+        out: list[bytes] = []
+        for item in raw_list or []:
+            if isinstance(item, (bytes, bytearray)):
+                out.append(bytes(item))
+            elif hasattr(item, "dump"):
+                try:
+                    out.append(bytes(item.dump()))
+                except Exception as exc:
+                    warnings.append(f"{method_name}_dump_failed:{type(exc).__name__}")
+        return out
+
+    # Strict priority order: APK Signature Scheme v3 -> v2 -> v1.
+    for method_name, scheme in (
+        ("get_certificates_der_v3", "v3"),
+        ("get_certificates_der_v2", "v2"),
+        ("get_certificates_der_v1", "v1"),
+    ):
+        ders = _collect(method_name)
+        if ders:
+            return [(der, scheme) for der in ders], warnings
+
+    # Final fallback: generic get_certificates() (older/mixed androguard APIs).
+    generic_fn = getattr(apk_obj, "get_certificates", None)
+    if callable(generic_fn):
+        try:
+            items = generic_fn() or []
+            ders = []
+            for item in items:
+                if isinstance(item, (bytes, bytearray)):
+                    ders.append(bytes(item))
+                elif hasattr(item, "dump"):
+                    ders.append(bytes(item.dump()))
+            if ders:
+                return [(der, "v1") for der in ders], warnings
+        except Exception as exc:
+            warnings.append(f"get_certificates_failed:{type(exc).__name__}")
+
+    return [], warnings
 
 
 def _extract_androguard_dex_strings(dex_bytes: bytes, *, max_strings: int) -> list[str] | None:
@@ -281,9 +355,20 @@ def extract_iocs_from_strings(
     developer_build_paths: list[str] = []
     chat_ids: list[str] = []
 
+    exec_mode = (
+        execution_mode
+        if isinstance(execution_mode, ExecutionMode)
+        else ExecutionMode(str(execution_mode).lower())
+    )
+    from mcp_servers.mcp_apk_re.static_c2_extractor import (
+        is_benign_boilerplate_ip,
+        is_benign_boilerplate_url,
+    )
+
     for rec in ioc_records:
         if rec.ioc_type == IOCType.URL:
-            hardcoded_urls.append(rec.normalized_value)
+            if not is_benign_boilerplate_url(rec.normalized_value, execution_mode=exec_mode):
+                hardcoded_urls.append(rec.normalized_value)
         elif rec.ioc_type == IOCType.FIREBASE_DB:
             firebase_hosts.append(rec.normalized_value)
         elif rec.ioc_type == IOCType.UPI_ID:
@@ -349,7 +434,11 @@ def extract_iocs_from_strings(
 
     return {
         "hardcoded_urls": _dedupe_preserve(hardcoded_urls),
-        "hardcoded_ips": _extract_standalone_ips(strings),
+        "hardcoded_ips": [
+            ip
+            for ip in _extract_standalone_ips(strings)
+            if not is_benign_boilerplate_ip(ip, execution_mode=exec_mode)
+        ],
         "telegram_bots": telegram_bots,
         "firebase_urls": _dedupe_preserve(firebase_urls),
         "api_keys": api_keys,

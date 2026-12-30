@@ -26,8 +26,8 @@ export function TopCommandBar({
   const healthLoaded = health !== null;
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-hairline bg-panel/95 px-3 backdrop-blur sm:px-4">
-      <div className="flex min-w-0 items-center gap-2.5">
+    <header className="relative z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-hairline bg-panel/95 px-3 backdrop-blur print:hidden sm:px-4">
+      <div className="flex shrink-0 items-center gap-2.5">
         <button
           type="button"
           onClick={onToggleSidebar}
@@ -52,7 +52,7 @@ export function TopCommandBar({
         </div>
       </div>
 
-      <div className="flex items-center gap-2 overflow-x-auto">
+      <div className="flex min-w-0 items-center gap-2 overflow-x-auto">
         {!apiReachable ? (
           <span className="inline-flex shrink-0 items-center gap-1.5 rounded border border-crimsonCrit/50 bg-crimsonCrit/10 px-2 py-1 font-mono text-[10px] font-semibold uppercase text-crimsonCrit">
             <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />

@@ -10,6 +10,54 @@ from typing import Any, Protocol
 HIGH_ENTROPY_DEX_THRESHOLD = 7.4
 HIGH_ENTROPY_ASSET_THRESHOLD = 7.6
 MIN_ENTROPY_SAMPLE_BYTES = 1024
+TINY_STUB_DEX_MAX_BYTES = 120 * 1024  # Typical loader stub classes.dex size (<120 KB)
+
+# Benign compressed media, font, and text extensions that naturally have high entropy.
+_BENIGN_ASSET_EXTS = (
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".webp",
+    ".bmp",
+    ".ico",
+    ".mp3",
+    ".ogg",
+    ".m4a",
+    ".wav",
+    ".mp4",
+    ".webm",
+    ".mkv",
+    ".ttf",
+    ".otf",
+    ".woff",
+    ".woff2",
+    ".json",
+    ".html",
+    ".htm",
+    ".css",
+    ".txt",
+    ".xml",
+    ".properties",
+    ".prof",
+    ".profm",
+    ".tflite",
+    ".onnx",
+    ".jsbundle",
+)
+_BENIGN_ASSET_MARKERS = (
+    "index.android.bundle",
+    "flutter_assets/",
+    "dexopt/",
+    "webkit/",
+)
+_LEGIT_RUNTIME_MARKERS = (
+    "index.android.bundle",
+    "libhermes.so",
+    "libreactnative.so",
+    "libflutter.so",
+    "libapp.so",
+)
 
 # Known commercial & criminal-kit Android packer path/library/text signatures.
 _PACKER_SIGNATURES: tuple[tuple[str, str], ...] = (
@@ -105,13 +153,33 @@ def detect_packer(
             if ent >= HIGH_ENTROPY_DEX_THRESHOLD:
                 _record("Encrypted/Packed DEX", f"{name} (H={ent:.2f})")
 
+    has_legit_runtime = any(
+        marker in entry.lower()
+        for entry in entry_names
+        for marker in _LEGIT_RUNTIME_MARKERS
+    )
+    has_tiny_stub_dex = any(
+        name.lower() == "classes.dex" and 0 < len(blob) < TINY_STUB_DEX_MAX_BYTES
+        for name, blob in dex_blobs
+    )
+
     high_entropy_assets: list[str] = []
     for name, blob in asset_blobs or []:
+        lower_name = name.lower()
+        if lower_name.endswith(_BENIGN_ASSET_EXTS) or any(
+            marker in lower_name for marker in _BENIGN_ASSET_MARKERS
+        ):
+            continue
         if len(blob) >= MIN_ENTROPY_SAMPLE_BYTES:
             ent = shannon_entropy(blob)
             if ent >= HIGH_ENTROPY_ASSET_THRESHOLD:
                 high_entropy_assets.append(f"{name} (H={ent:.2f})")
-                _record("Encrypted Asset Loader", f"{name} (H={ent:.2f})")
+                # Avoid false positives on legitimate React Native/Flutter bundles:
+                # only flag Encrypted Asset Loader when paired with a tiny stub DEX
+                # (or when no legitimate cross-platform runtime is present AND no other
+                # dex exceeds normal app size).
+                if has_tiny_stub_dex or (not has_legit_runtime and len(dex_blobs) <= 1):
+                    _record("Encrypted Asset Loader", f"{name} (H={ent:.2f})")
 
     frida_status = "configured" if frida_mcp_url.strip() else "stub_unavailable"
     return PackerAssessment(

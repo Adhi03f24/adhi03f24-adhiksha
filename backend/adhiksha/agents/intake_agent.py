@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import uuid
 from typing import Any
@@ -169,7 +170,8 @@ async def run_intake_agent(
         try:
             blob_path = vault.resolve_safe(art.vault_relpath)
             img_bytes = blob_path.read_bytes()
-            ocr_out = extract_text_from_image(
+            ocr_out = await asyncio.to_thread(
+                extract_text_from_image,
                 img_bytes,
                 artifact_id=art.artifact_id,
                 source_tool_call_id=ocr_tc,
@@ -345,17 +347,30 @@ async def run_intake_agent(
         f"IOC count: {len(new_iocs)}\n"
         f"{complaint_wrapper.wrapped_xml}"
     )
-    llm = build_llm(settings, role="intake")
-    cls_out = invoke_structured_safe(
-        llm,
-        system_prompt=INTAKE_SYSTEM_PROMPT,
-        user_prompt=user_context,
-        schema_cls=_IntakeClassificationOutput,
-        schema_name="intake_classification",
-        require_untrusted_delimiter=True,
-    )
-    category = _safe_crime_category(cls_out.crime_category)
-    conf = _safe_confidence(cls_out.confidence)
+    try:
+        llm = build_llm(settings, role="intake")
+        cls_out = await asyncio.to_thread(
+            invoke_structured_safe,
+            llm,
+            system_prompt=INTAKE_SYSTEM_PROMPT,
+            user_prompt=user_context,
+            schema_cls=_IntakeClassificationOutput,
+            schema_name="intake_classification",
+            require_untrusted_delimiter=True,
+        )
+        category = _safe_crime_category(cls_out.crime_category)
+        conf = _safe_confidence(cls_out.confidence)
+    except Exception as exc:
+        category = CrimeCategory.UNKNOWN
+        conf = ConfidenceLevel.UNVERIFIED
+        gaps.append(
+            DataGapItem(
+                source="intake_agent.llm_classifier",
+                reason=f"Live LLM classification unavailable ({type(exc).__name__}: {str(exc)[:200]})",
+                impact="medium",
+                remediation_hint="Verify LLM_PROVIDER endpoint connectivity/quota; deterministic IOC intake succeeded.",
+            )
+        )
 
     entry = ledger.append(
         case_id=case_id,

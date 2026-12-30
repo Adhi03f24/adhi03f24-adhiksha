@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 from typing import Any
 
@@ -108,6 +109,45 @@ async def run_re_agent(
         )
         refs.append(ref)
         tc_ids.append(env_hash.tool_call_id)
+
+        pmode = ProviderMode.DEMO_FIXTURE if exec_mode == ExecutionMode.DEMO else ProviderMode.LIVE
+        if env_hash.error_code in {"ARCHIVE_INVALID_ZIP", "ARCHIVE_TOO_LARGE", "ARCHIVE_TOTAL_TOO_LARGE"}:
+            # Avoid 6 guaranteed duplicate archive-limit/format failures on invalid or oversized uploads.
+            warnings.append(f"apk_compute_hashes_and_metadata:{env_hash.error_code}")
+            gaps.append(
+                DataGapItem(
+                    source="mcp_apk_re.apk_compute_hashes_and_metadata",
+                    reason=(
+                        f"Uploaded file '{art.filename}' is not a valid APK/ZIP archive "
+                        f"({env_hash.error}). Remaining static APK tools skipped."
+                    ),
+                    impact="high",
+                    remediation_hint="Upload a valid signed/unsigned Android APK (ZIP archive).",
+                )
+            )
+            apk_results.append(
+                APKAnalysisResult(
+                    artifact_id=art.artifact_id,
+                    sha256=art.sha256,
+                    package_name="unknown",
+                    decompiler_used="androguard_fallback",
+                    risk_score=0,
+                    tool_call_ids=tc_ids,
+                    warnings=warnings,
+                )
+            )
+            _add_ioc(
+                new_iocs,
+                IOCType.APK_SHA256,
+                art.sha256,
+                exec_mode=exec_mode,
+                tool_call_id=env_hash.tool_call_id,
+                provider_mode=pmode,
+                source_artifact_id=art.artifact_id,
+                display_override="unknown",
+                metadata={"package_name": "unknown", "risk_score": 0, "invalid_zip": True},
+            )
+            continue
 
         env_man, ref = await mcp_client.call_tool(
             "mcp_apk_re",
@@ -220,7 +260,7 @@ async def run_re_agent(
         raw_strings_list: list[str] = []
         raw_strings_list.extend(str(u) for u in env_decomp.data.get("hardcoded_urls", []))
         raw_strings_list.extend(str(p) for p in env_build.data.get("developer_build_paths", []))
-        for key in ("raw_strings_excerpt", "injection_samples", "tainted_samples"):
+        for key in ("raw_strings_excerpt", "strings_excerpt_redacted", "injection_samples", "tainted_samples"):
             val = env_decomp.data.get(key)
             if isinstance(val, list):
                 raw_strings_list.extend(str(x) for x in val)
@@ -282,10 +322,16 @@ async def run_re_agent(
             signing_cert_sha256=primary_cert.get("sha256"),
             signing_cert_issuer=primary_cert.get("issuer"),
             signing_cert_subject=primary_cert.get("subject"),
+            signing_cert_scheme=primary_cert.get("sig_scheme"),
+            signing_cert_serial=primary_cert.get("serial_hex"),
             signing_cert_valid_from=primary_cert.get("valid_from"),
             signing_cert_valid_to=primary_cert.get("valid_to"),
             hardcoded_urls=[str(u) for u in env_decomp.data.get("hardcoded_urls", [])],
+            websocket_urls=[str(u) for u in env_decomp.data.get("websocket_urls", [])],
             hardcoded_ips=[str(ip) for ip in env_decomp.data.get("hardcoded_ips", [])],
+            ioc_provenance=[
+                p for p in env_decomp.data.get("ioc_provenance", []) if isinstance(p, dict)
+            ],
             telegram_bots_masked=list(env_decomp.data.get("telegram_bots", [])),
             firebase_urls=[str(fb) for fb in env_decomp.data.get("firebase_urls", [])],
             embedded_api_keys_masked=list(env_decomp.data.get("api_keys", [])),
@@ -300,7 +346,6 @@ async def run_re_agent(
         apk_results.append(apk_res)
 
         # Register validated IOCs discovered by APK RE.
-        pmode = ProviderMode.DEMO_FIXTURE if exec_mode == ExecutionMode.DEMO else ProviderMode.LIVE
         _add_ioc(
             new_iocs,
             IOCType.APK_SHA256,
@@ -324,6 +369,8 @@ async def run_re_agent(
                 metadata={
                     "issuer": apk_res.signing_cert_issuer or "",
                     "subject": apk_res.signing_cert_subject or "",
+                    "sig_scheme": apk_res.signing_cert_scheme or "",
+                    "serial_hex": apk_res.signing_cert_serial or "",
                     "is_debug_cert": bool(primary_cert.get("is_debug_cert", False)),
                 },
             )
@@ -509,15 +556,26 @@ async def run_re_agent(
 
     # Tool-free RE synthesis strictly inside <untrusted_artifact>.
     if wrappers:
-        llm = build_llm(settings, role="re_synth")
-        invoke_structured_safe(
-            llm,
-            system_prompt=RE_SYNTH_SYSTEM_PROMPT,
-            user_prompt=wrappers[-1].wrapped_xml,
-            schema_cls=_RESynthOut,
-            schema_name="re_synthesis",
-            require_untrusted_delimiter=True,
-        )
+        try:
+            llm = build_llm(settings, role="re_synth")
+            await asyncio.to_thread(
+                invoke_structured_safe,
+                llm,
+                system_prompt=RE_SYNTH_SYSTEM_PROMPT,
+                user_prompt=wrappers[-1].wrapped_xml,
+                schema_cls=_RESynthOut,
+                schema_name="re_synthesis",
+                require_untrusted_delimiter=True,
+            )
+        except Exception as exc:
+            gaps.append(
+                DataGapItem(
+                    source="re_agent.llm_synthesis",
+                    reason=f"RE LLM synthesis unavailable ({type(exc).__name__}: {str(exc)[:200]})",
+                    impact="low",
+                    remediation_hint="Static/dynamic RE artifacts remain intact; verify LLM_PROVIDER availability.",
+                )
+            )
 
     event_bus.publish(
         case_id=case_id,

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import stat
 import struct
@@ -9,10 +10,21 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-DEFAULT_MAX_ARCHIVE_BYTES = 104_857_600  # 100 MB
+
+def _configured_max_apk_mb() -> int:
+    raw = os.getenv("APK_MAX_UPLOAD_MB", "").strip()
+    try:
+        val = int(raw) if raw else 100
+        return max(100, min(val, 500))
+    except ValueError:
+        return 100
+
+
+_MAX_APK_MB = _configured_max_apk_mb()
+DEFAULT_MAX_ARCHIVE_BYTES = _MAX_APK_MB * 1024 * 1024  # synced with APK_MAX_UPLOAD_MB (default 100 MB)
 DEFAULT_MAX_ENTRIES = 10_000
-DEFAULT_MAX_ENTRY_BYTES = 52_428_800  # 50 MB
-DEFAULT_MAX_TOTAL_UNCOMPRESSED_BYTES = 262_144_000  # 250 MB
+DEFAULT_MAX_ENTRY_BYTES = max(50, min(200, _MAX_APK_MB)) * 1024 * 1024  # 50–200 MB
+DEFAULT_MAX_TOTAL_UNCOMPRESSED_BYTES = max(250, _MAX_APK_MB * 3) * 1024 * 1024  # 250 MB–1.5 GB
 DEFAULT_MAX_COMPRESSION_RATIO = 100.0
 
 _WINDOWS_DRIVE_RE = re.compile(r"^[A-Za-z]:")

@@ -246,10 +246,21 @@ export interface APKAnalysisResult {
   signing_cert_sha256: string | null;
   signing_cert_issuer: string | null;
   signing_cert_subject: string | null;
+  signing_cert_scheme?: string | null;
+  signing_cert_serial?: string | null;
   signing_cert_valid_from: string | null;
   signing_cert_valid_to: string | null;
   hardcoded_urls: string[];
+  websocket_urls?: string[];
   hardcoded_ips: string[];
+  ioc_provenance?: Array<{
+    ioc_type: string;
+    value: string;
+    source_artifact: string;
+    extraction_method: string;
+    resource_key?: string;
+    token_sha256?: string;
+  }>;
   telegram_bots_masked: Array<Record<string, unknown>>;
   firebase_urls: string[];
   embedded_api_keys_masked: Array<Record<string, string>>;

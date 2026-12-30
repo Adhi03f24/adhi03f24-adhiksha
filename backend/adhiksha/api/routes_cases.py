@@ -295,6 +295,25 @@ async def create_case(
     }
 
 
+def _validate_upload_magic_bytes(ext: str, header: bytes) -> str | None:
+    """Validate file magic bytes against extension; return error message if spoofed/invalid."""
+    if ext == ".apk":
+        if not header.startswith(b"PK\x03\x04"):
+            return "File content does not match Android APK/ZIP magic header (expected PK\\x03\\x04)."
+    elif ext == ".pdf":
+        if not header.startswith(b"%PDF-"):
+            return "File content does not match PDF magic header (expected %PDF-)."
+    elif ext == ".png":
+        if not header.startswith(b"\x89PNG\r\n\x1a\n"):
+            return "File content does not match PNG magic header."
+    elif ext in {".jpg", ".jpeg"}:
+        if not header.startswith(b"\xff\xd8\xff"):
+            return "File content does not match JPEG magic header."
+    elif ext == ".webp" and not (len(header) >= 12 and header[:4] == b"RIFF" and header[8:12] == b"WEBP"):
+        return "File content does not match WebP magic header (expected RIFF...WEBP)."
+    return None
+
+
 @router.post("/upload", status_code=201)
 async def upload_case_artifact(
     file: UploadFile = File(...),
@@ -344,6 +363,14 @@ async def upload_case_artifact(
                 chunk = await file.read(_UPLOAD_CHUNK_BYTES)
                 if not chunk:
                     break
+                if total_bytes == 0:
+                    magic_err = _validate_upload_magic_bytes(ext, chunk[:16])
+                    if magic_err:
+                        raise APIError(
+                            status_code=400,
+                            error_code="INVALID_FILE_MAGIC",
+                            message=magic_err,
+                        )
                 total_bytes += len(chunk)
                 if total_bytes > max_bytes:
                     raise APIError(
