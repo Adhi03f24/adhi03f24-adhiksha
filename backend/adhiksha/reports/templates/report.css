@@ -1,0 +1,19 @@
+@page {
+  size: A4;
+  margin: 18mm 14mm 18mm 14mm;
+  @top-left { content: "PROJECT ADHIKSHA — FORENSIC EVIDENCE PACKET"; font-size: 8pt; color: #475569; }
+  @top-right { content: string(case-id); font-size: 8pt; color: #0F172A; font-weight: bold; }
+  @bottom-left { content: "DRAFT LEGAL ANNEX — REQUIRES INVESTIGATING OFFICER APPROVAL"; font-size: 7pt; color: #B45309; }
+  @bottom-right { content: "Page " counter(page) " / " counter(pages); font-size: 8pt; color: #475569; }
+}
+body { font-family: "DejaVu Sans", Arial, sans-serif; color: #0F172A; font-size: 9.5pt; line-height: 1.4; }
+h1 { font-size: 18pt; margin-bottom: 4px; color: #090D16; }
+h2 { font-size: 12pt; border-bottom: 1.5px solid #0284C7; padding-bottom: 3px; margin-top: 16px; color: #0F172A; }
+.badge-demo { background: #FEF3C7; color: #92400E; border: 1px solid #F59E0B; padding: 6px 10px; font-weight: bold; border-radius: 4px; }
+.badge-draft { background: #FEE2E2; color: #991B1B; border: 1px solid #EF4444; padding: 4px 8px; font-weight: bold; font-size: 8pt; }
+table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 8pt; }
+th, td { border: 1px solid #CBD5E1; padding: 5px 6px; text-align: left; vertical-align: top; word-break: break-word; }
+th { background: #0F172A; color: #F8FAFC; }
+code, .mono { font-family: "DejaVu Sans Mono", monospace; font-size: 7.6pt; }
+.section-break { page-break-before: always; }
+.graph-box { margin: 10px 0; text-align: center; }

@@ -1,0 +1,73 @@
+# PROJECT ADHIKSHA — Declarative Government & Enterprise Adapter Config Example
+#
+# Copy to `adapters.yaml` (or point GOVT_ADAPTERS_CONFIG to your file) and restart
+# `mcp-govt-adapters`. Parsed strictly via `yaml.safe_load`.
+#
+# SECURITY:
+# - Only module paths inside `GOVT_ADAPTERS_ALLOWED_MODULE_PREFIXES`
+#   (default: `mcp_servers.mcp_govt_adapters.live_stubs.`) may be imported.
+# - NEVER put API keys or tokens in this file. List env var NAMES only under
+#   `required_env_vars`; secret values are injected via environment / Secret Manager.
+# - When `EXECUTION_MODE=live`, any disabled or missing-key adapter returns
+#   `provider_mode: "unconfigured"` (`error_code: "ADAPTER_UNCONFIGURED"`, `data: {}`).
+
+schema_version: 1
+
+adapters:
+  shodan_censys:
+    interface: ShodanCensysAdapter
+    module: mcp_servers.mcp_govt_adapters.live_stubs.shodan_censys_live
+    class: ShodanCensysLiveAdapter
+    enabled: true
+    # Active when SHODAN_API_KEY is set, OR both CENSYS_API_ID and CENSYS_API_SECRET.
+    required_env_vars:
+      - SHODAN_API_KEY
+      - CENSYS_API_ID
+      - CENSYS_API_SECRET
+    requires_legal_authority: false
+    description: "Shodan / Censys host lookup and favicon MMH3 pivot."
+
+  passive_dns:
+    interface: PassiveDNSAdapter
+    # Placeholder: implement your PassiveDNSAdapter subclass before setting enabled: true.
+    module: mcp_servers.mcp_govt_adapters.live_stubs.custom_agency_template
+    class: CustomAgencyPassiveDNSAdapter
+    enabled: false
+    required_env_vars:
+      - PASSIVE_DNS_BASE_URL
+      - PASSIVE_DNS_API_TOKEN
+    requires_legal_authority: false
+    description: "Commercial or agency passive DNS feed (plug in custom implementation)."
+
+  bank_upi_mule:
+    interface: BankUPIMuleAdapter
+    module: mcp_servers.mcp_govt_adapters.live_stubs.custom_agency_template
+    class: CustomAgencyBankUPIMuleAdapter
+    enabled: false
+    required_env_vars:
+      - AGENCY_BANK_UPI_BASE_URL
+      - AGENCY_BANK_UPI_API_TOKEN
+    requires_legal_authority: true
+    description: "NPCI / Bank Nodal mule-trail workflow (requires Sec 94 BNSS authority)."
+
+  telecom_cdr:
+    interface: TelecomCDRAdapter
+    module: mcp_servers.mcp_govt_adapters.live_stubs.custom_agency_template
+    class: CustomAgencyTelecomCDRAdapter
+    enabled: false
+    required_env_vars:
+      - AGENCY_TELECOM_CDR_BASE_URL
+      - AGENCY_TELECOM_CDR_API_TOKEN
+    requires_legal_authority: true
+    description: "DoT / TSP nodal CDR, IPDR, and tower-dump interface (requires Sec 94 BNSS)."
+
+  i4c_registry:
+    interface: I4CRegistryAdapter
+    module: mcp_servers.mcp_govt_adapters.live_stubs.custom_agency_template
+    class: CustomAgencyI4CRegistryAdapter
+    enabled: false
+    required_env_vars:
+      - AGENCY_I4C_BASE_URL
+      - AGENCY_I4C_API_TOKEN
+    requires_legal_authority: true
+    description: "MHA I4C / NCRP suspect registry correlation adapter."

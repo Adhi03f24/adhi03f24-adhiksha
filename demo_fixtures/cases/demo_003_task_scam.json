@@ -1,0 +1,19 @@
+{
+  "case_id": "DEMO-2026-003",
+  "title": "Fake Investment & Task Scam Receipt (Synthetic Demo)",
+  "crime_category": "investment_task_scam",
+  "officer_id": "demo_io_cyberdome_01",
+  "complaint_text": "Victim reported a part-time Telegram task scam promising daily commissions. Attached screenshot shows INR 12,500 transferred to demo.task.mule@okfake (UTR 436300001234) coordinated via +91-9000000101, with follow-up payout requested to TRC-20 wallet TTestDemoWallet00000000000000001.",
+  "artifact_file": "demo_003_upi_receipt.png",
+  "artifact_type": "complaint_image",
+  "seed_url": null,
+  "seed_iocs": [
+    {"type": "phone", "value": "+91-9000000101"},
+    {"type": "upi_id", "value": "demo.task.mule@okfake"},
+    {"type": "utr_number", "value": "436300001234"},
+    {"type": "crypto_trc20", "value": "TTestDemoWallet00000000000000001"}
+  ],
+  "reported_loss_inr": 12500,
+  "expected_syndicate_id": "SYNDICATE-DEMO-01",
+  "simulated_notice": "100% synthetic harmless demo fixture with Pillow-generated fake UPI receipt PNG."
+}

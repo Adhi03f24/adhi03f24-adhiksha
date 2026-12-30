@@ -1,0 +1,16 @@
+{
+  "case_id": "DEMO-2026-002",
+  "title": "Fake Traffic e-Challan Phishing Portal (Synthetic Demo)",
+  "crime_category": "phishing_portal",
+  "officer_id": "demo_io_cyberdome_01",
+  "complaint_text": "Citizen received a WhatsApp alert claiming an unpaid traffic e-challan and linking to a portal requesting vehicle number and OTP. Victim submitted dummy test fields before suspecting fraud.",
+  "artifact_file": null,
+  "artifact_type": "url_seed",
+  "seed_url": "http://127.0.0.1:8090/echallan-pay",
+  "seed_iocs": [
+    {"type": "domain", "value": "echallan-demo.invalid"}
+  ],
+  "reported_loss_inr": 19000,
+  "expected_syndicate_id": "SYNDICATE-DEMO-01",
+  "simulated_notice": "100% synthetic harmless demo fixture served by local demo-phish server."
+}

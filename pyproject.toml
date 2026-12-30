@@ -1,0 +1,112 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "adhiksha"
+version = "0.1.0"
+description = "ADHIKSHA — Autonomous Digital Investigation, Hunter & Intelligence Knowledge-graph System for Holistic Attribution"
+readme = "README.md"
+license = { text = "AGPL-3.0-only" }
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.6.0",
+    "python-dotenv>=1.0.1",
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "httpx>=0.27.2",
+    "cryptography>=43.0.0",
+    "pillow>=10.4.0",
+    "pypdf>=5.0.0",
+    "pyyaml>=6.0.2",
+]
+
+[project.optional-dependencies]
+agents = [
+    "langgraph>=0.2.50",
+    "langgraph-checkpoint-sqlite>=2.0.0",
+    "langchain-core>=0.3.20",
+]
+llm = [
+    "langchain-ollama>=0.2.0",
+    "langchain-google-genai>=2.0.0",
+    "langchain-openai>=0.2.0",
+    "langchain-anthropic>=0.3.0",
+]
+postgres = [
+    "psycopg[binary]>=3.2.0",
+]
+ocr = [
+    "pytesseract>=0.3.13",
+]
+graph = [
+    "networkx>=3.4.0",
+    "neo4j>=5.25.0",
+]
+mcp = [
+    "mcp>=1.30.0,<2",
+]
+security = [
+    "yara-python>=4.5.0",
+    "mmh3>=5.0.0",
+    "pyelftools>=0.31",
+    "dnspython>=2.6.0",
+    "tldextract>=5.1.0",
+    "python-whois>=0.9.4",
+]
+apk-full = [
+    "androguard>=4.1.0",
+]
+web-sandbox = [
+    "playwright>=1.48.0",
+]
+reports = [
+    "reportlab>=4.2.0",
+    "jinja2>=3.1.4",
+]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "ruff>=0.7.0",
+    "mypy>=1.13.0",
+    "types-pyyaml>=6.0.12",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["backend/adhiksha"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+pythonpath = ["backend", "."]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra --strict-markers"
+markers = [
+    "neo4j: requires a running Neo4j instance",
+    "docker: requires Docker daemon execution",
+    "network: requires outbound internet access",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["backend", "mcp_servers", "sandboxes", "demo_fixtures", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "S"]
+ignore = ["S101", "S104", "S105", "S106", "S108", "E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"backend/adhiksha/api/**" = ["B008"]
+"tests/**" = ["S101", "S603", "S607"]
+"demo_fixtures/**" = ["S105", "S106", "S311"]
+
+[tool.mypy]
+python_version = "3.11"
+mypy_path = "backend:."
+warn_return_any = false
+warn_unused_configs = true
+ignore_missing_imports = true
+check_untyped_defs = true

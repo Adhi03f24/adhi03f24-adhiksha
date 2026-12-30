@@ -1,0 +1,192 @@
+{
+  "_disclaimer": "100% SYNTHETIC SAFE DEMO DATASET. Uses RFC 5737 TEST-NET IPs, .invalid domains, and dummy bank/phone identifiers.",
+  "rdap_whois": {
+    "echallan-demo.invalid": {
+      "registrar": "Demo Registrar Pvt Ltd (Synthetic)",
+      "created_at": "2026-11-12T08:15:00Z",
+      "updated_at": "2026-12-01T10:00:00Z",
+      "expires_at": "2027-11-12T08:15:00Z",
+      "nameservers": ["ns1.demodns.invalid", "ns2.demodns.invalid"],
+      "status": ["clientTransferProhibited"],
+      "registrant_country": "IN",
+      "privacy_protected": true,
+      "abuse_email": "abuse@demoregistrar.invalid"
+    }
+  },
+  "dns_records": {
+    "echallan-demo.invalid": {
+      "records": {
+        "A": ["203.0.113.42"],
+        "AAAA": [],
+        "MX": [],
+        "NS": ["ns1.demodns.invalid", "ns2.demodns.invalid"],
+        "TXT": ["v=spf1 -all"],
+        "CNAME": [],
+        "SOA": ["ns1.demodns.invalid"]
+      },
+      "cdn_provider_detected": null,
+      "crtsh_subdomains": ["pay.echallan-demo.invalid", "kyc.echallan-demo.invalid"],
+      "cert_issuers_history": ["Let's Encrypt Demo CA"]
+    }
+  },
+  "ip_geo_asn": {
+    "203.0.113.42": {
+      "ip": "203.0.113.42",
+      "asn": "AS64496",
+      "as_org": "DEMO-HOSTING-NET (RFC 5737 TEST-NET-3)",
+      "isp": "Demo Cloud VPS",
+      "country_code": "IN",
+      "region": "KL",
+      "city": "Kochi (Demo)",
+      "is_cloud_or_cdn": false,
+      "is_bulletproof_risk_tag": false,
+      "abuse_contact": "abuse@demohost.invalid"
+    }
+  },
+  "shodan_censys": {
+    "203.0.113.42": {
+      "open_ports": [80, 443, 8090],
+      "services": [
+        {
+          "port": 443,
+          "product": "nginx/1.26-demo",
+          "banner_sanitized": "HTTP/1.1 200 OK Server: nginx-demo",
+          "ssl_sha256": "1111222233334444555566667777888899990000aaaabbbbccccddddeeeeffff"
+        }
+      ],
+      "hostnames": ["echallan-demo.invalid", "kseb-kyc-demo.invalid"],
+      "vulns": [],
+      "org": "DEMO-HOSTING-NET",
+      "asn": "AS64496"
+    }
+  },
+  "passive_dns": {
+    "echallan-demo.invalid": [
+      {"domain": "echallan-demo.invalid", "ip": "203.0.113.42", "first_seen": "2026-11-14", "last_seen": "2026-12-28", "source": "demo_pdns"}
+    ],
+    "203.0.113.42": [
+      {"domain": "echallan-demo.invalid", "ip": "203.0.113.42", "first_seen": "2026-11-14", "last_seen": "2026-12-28", "source": "demo_pdns"},
+      {"domain": "kseb-kyc-demo.invalid", "ip": "203.0.113.42", "first_seen": "2026-11-01", "last_seen": "2026-12-27", "source": "demo_pdns"}
+    ]
+  },
+  "telegram_passive": {
+    "default": {
+      "bot_id_numeric": "990000101",
+      "username": "demo_utility_alert_bot",
+      "first_name": "Demo KYC Alerts Bot",
+      "can_join_groups": true,
+      "check_mode": "demo_fixture"
+    }
+  },
+  "code_leaks": {
+    "adhiksha-demo-scam01": [
+      {
+        "platform": "github_demo_index",
+        "repo_or_paste_id": "demo-user/utility-panel-stub",
+        "url": "https://example.invalid/demo-user/utility-panel-stub",
+        "author_alias": "demo_builder_ravi",
+        "matched_excerpt_redacted": "const FIREBASE_URL = 'https://adhiksha-demo-scam01-default-rtdb.invalid';",
+        "timestamp": "2026-10-20T06:42:00Z"
+      }
+    ]
+  },
+  "bank_upi_mule": {
+    "demo.utility.pay@okfake": {
+      "account_holder_redacted": "R*** K*** (Requires Sec 94 BNSS)",
+      "ifsc": "DEMO0000101",
+      "bank_name": "Demo Cooperative Bank",
+      "branch_city": "Kochi Test Branch",
+      "kyc_status": "requires_sec_94_bnss",
+      "transfers": [
+        {
+          "from_id": "demo.utility.pay@okfake",
+          "to_id": "DEMO0000101:ACCT_HASH_AGG_01",
+          "amount_inr": 48500,
+          "layer": 2,
+          "txn_count": 3,
+          "timestamp_window": "2026-12-24 to 2026-12-27"
+        }
+      ]
+    },
+    "demo.task.mule@okfake": {
+      "account_holder_redacted": "S*** M*** (Requires Sec 94 BNSS)",
+      "ifsc": "DEMO0000101",
+      "bank_name": "Demo Cooperative Bank",
+      "branch_city": "Kochi Test Branch",
+      "kyc_status": "requires_sec_94_bnss",
+      "transfers": [
+        {
+          "from_id": "demo.task.mule@okfake",
+          "to_id": "DEMO0000101:ACCT_HASH_AGG_01",
+          "amount_inr": 12500,
+          "layer": 2,
+          "txn_count": 1,
+          "timestamp_window": "2026-12-28"
+        }
+      ]
+    },
+    "DEMO0000101:ACCT_HASH_AGG_01": {
+      "account_holder_redacted": "M*** T*** ENTERPRISES (Requires Sec 94 BNSS)",
+      "ifsc": "DEMO0000101",
+      "bank_name": "Demo Cooperative Bank",
+      "branch_city": "Kochi Test Branch",
+      "kyc_status": "requires_sec_94_bnss",
+      "transfers": [
+        {
+          "from_id": "DEMO0000101:ACCT_HASH_AGG_01",
+          "to_id": "TTestDemoWallet00000000000000001",
+          "amount_inr": 61000,
+          "layer": 3,
+          "txn_count": 2,
+          "timestamp_window": "2026-12-28"
+        }
+      ]
+    }
+  },
+  "telecom_cdr": {
+    "+919000000101": {
+      "operator_circle": "Kerala (Demo TSP)",
+      "imei_masked_list": ["350000******101"],
+      "imsi_hash_list": ["aaaa1111bbbb2222"],
+      "cell_tower_regions": ["Ernakulam-North-Test-Sector-2"],
+      "co_located_numbers_count": 3,
+      "kyc_status": "requires_sec_94_bnss"
+    }
+  },
+  "crypto_wallets": {
+    "TTestDemoWallet00000000000000001": {
+      "chain": "trc20",
+      "address": "TTestDemoWallet00000000000000001",
+      "balance": "1450.00 USDT",
+      "tx_count": 9,
+      "first_seen": "2026-11-15T12:00:00Z",
+      "last_seen": "2026-12-28T15:10:00Z",
+      "counterparties": [
+        {
+          "address": "TDemoExchangeHotWallet0000000099",
+          "direction": "outbound",
+          "value": "1200.00 USDT",
+          "tx_hash": "demo_tx_0001_not_real",
+          "timestamp": "2026-12-28T15:10:00Z",
+          "known_exchange_tag": "DemoVASP Exchange (KYC Candidate)"
+        }
+      ]
+    }
+  },
+  "i4c_registry": {
+    "demo.utility.pay@okfake": {
+      "matched_complaints_count": 14,
+      "states_affected": ["KL", "TN", "KA"],
+      "reported_loss_inr": 420000,
+      "linked_ack_ids": ["DEMO-NCRP-2026-1001", "DEMO-NCRP-2026-1044"],
+      "ncrp_mo_tags": ["fake_govt_utility_apk", "otp_forwarding"]
+    },
+    "demo.task.mule@okfake": {
+      "matched_complaints_count": 6,
+      "states_affected": ["KL", "MH"],
+      "reported_loss_inr": 195000,
+      "linked_ack_ids": ["DEMO-NCRP-2026-1088"],
+      "ncrp_mo_tags": ["investment_task_scam"]
+    }
+  }
+}

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>ADHIKSHA Forensic Report — {{ report.case_id }}</title>
+  <style>{{ css_text }}</style>
+</head>
+<body>
+  <section>
+    <h1>PROJECT ADHIKSHA — Forensic Evidence Packet</h1>
+    <p><strong>Case ID:</strong> <span class="mono">{{ report.case_id }}</span> | <strong>Mode:</strong> {{ report.execution_mode | upper }} | <strong>Crime MO:</strong> {{ report.crime_category }}</p>
+    <p><strong>Investigating Unit:</strong> {{ report.officer_unit }} | <strong>Generated (UTC):</strong> <span class="mono">{{ report.generated_at_utc }}</span></p>
+    {% if report.execution_mode == 'demo' or report.uses_simulated_evidence %}
+    <p class="badge-demo">SIMULATED / DEMO EVIDENCE PRESENT — DO NOT SUBMIT AS LIVE PROSECUTION EVIDENCE OR BLOCKLIST</p>
+    {% endif %}
+  </section>
+
+  <section>
+    <h2>2. Executive Attribution Summary</h2>
+    <p><strong>Attribution Score:</strong> {{ report.hypothesis.score_0_to_100 if report.hypothesis else 0 }}/100 ({{ report.hypothesis.confidence_level if report.hypothesis else 'unverified' }})</p>
+    <p><strong>Linked Syndicate:</strong> {{ report.graph_summary.primary_syndicate_id if report.graph_summary else 'None' }}</p>
+    <p>{{ report.hypothesis.statement if report.hypothesis else 'Pending synthesis' }}</p>
+    <p><strong>OPSEC Mistake Summary:</strong> {{ report.hypothesis.opsec_mistake_summary if report.hypothesis else 'N/A' }}</p>
+  </section>
+
+  <section>
+    <h2>3. BSA Section 63(4)(c) Digital-Evidence Hash Certificate Template</h2>
+    <p><strong>Ledger Seq Range:</strong> 1 .. {{ report.bsa_section_63.ledger_head_seq }} | <strong>Head Hash:</strong> <span class="mono">{{ report.bsa_section_63.ledger_head_hash }}</span></p>
+    <p><strong>Device / Workstation Details:</strong> [INVESTIGATING OFFICER TO FILL DEVICE SERIAL, CERTIFY &amp; SIGN]</p>
+    <table>
+      <thead><tr><th>Artifact ID</th><th>Filename</th><th>Type</th><th>SHA-256</th><th>MD5</th></tr></thead>
+      <tbody>
+        {% for art in report.bsa_section_63.artifact_hashes %}
+        <tr><td>{{ art.artifact_id }}</td><td>{{ art.filename }}</td><td>{{ art.artifact_type }}</td><td class="mono">{{ art.sha256 }}</td><td class="mono">{{ art.md5 }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>4. Chronological Chain-of-Custody Timeline</h2>
+    <table>
+      <thead><tr><th>Seq</th><th>UTC</th><th>Event</th><th>Actor</th><th>Tool Call ID</th><th>Entry Hash</th></tr></thead>
+      <tbody>
+        {% for row in report.timeline %}
+        <tr><td>{{ row.seq_id }}</td><td class="mono">{{ row.timestamp_utc }}</td><td>{{ row.event_type }}</td><td>{{ row.actor_id }}</td><td class="mono">{{ row.tool_call_id }}</td><td class="mono">{{ row.entry_hash[:16] }}...</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>5. Reverse-Engineering &amp; OCR Technical Findings</h2>
+    <p>APK results: {{ report.apk_results | length }} | Web detonations: {{ report.web_results | length }} | Screenshot OCR records: {{ report.image_ocr_results | length }}</p>
+    <table>
+      <thead><tr><th>Type</th><th>Display Value</th><th>Confidence</th><th>Source Tool</th><th>Provider</th></tr></thead>
+      <tbody>
+        {% for ioc in report.iocs %}
+        <tr><td>{{ ioc.ioc_type }}</td><td class="mono">{{ ioc.display_value }}</td><td>{{ ioc.confidence }}</td><td class="mono">{{ ioc.source_tool_call_id }}</td><td>{{ ioc.provider_mode }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>6. OSINT Pivots &amp; Data Gaps</h2>
+    <table>
+      <thead><tr><th>Depth</th><th>Adapter</th><th>Tool</th><th>Query</th><th>Mode</th><th>Summary</th></tr></thead>
+      <tbody>
+        {% for p in report.osint_results %}
+        <tr><td>{{ p.pivot_depth }}</td><td>{{ p.adapter_name }}</td><td class="mono">{{ p.tool_name }}</td><td class="mono">{{ p.query_ioc_value }}</td><td>{{ p.provider_mode }}</td><td>{{ p.summary }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>7. Syndicate Knowledge Graph Snapshot &amp; Weakest OPSEC Links</h2>
+    <div class="graph-box">{{ graph_svg | safe }}</div>
+    <table>
+      <thead><tr><th>Rank</th><th>Node</th><th>Type</th><th>Score</th><th>Tier</th><th>Cases</th></tr></thead>
+      <tbody>
+        {% for link in report.weakest_opsec_links %}
+        <tr><td>{{ loop.index }}</td><td class="mono">{{ link.display_label }}</td><td>{{ link.node_type }}</td><td>{{ link.opsec_score }}</td><td>{{ link.jurisdiction_tier }}</td><td>{{ link.linked_case_count }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>8. Ranked Next-Best-Lead Unmasking Action Plan</h2>
+    <table>
+      <thead><tr><th>Rank</th><th>Target</th><th>Recipient</th><th>Legal Basis</th><th>Effort</th><th>Yield</th></tr></thead>
+      <tbody>
+        {% for lead in report.ranked_leads %}
+        <tr><td>{{ lead.rank }}</td><td class="mono">{{ lead.target_value }}</td><td>{{ lead.legal_recipient }}</td><td>{{ lead.legal_basis }}</td><td>{{ lead.effort_tier }}</td><td>{{ lead.expected_unmasking_value }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="section-break">
+    <h2>9. Annex — Draft Legal Data-Request Notices</h2>
+    {% for notice in report.draft_notices %}
+    <div style="margin-bottom:14px; border:1px solid #CBD5E1; padding:8px;">
+      <p class="badge-draft">{{ notice.watermark }}</p>
+      <p><strong>{{ notice.subject }}</strong> ({{ notice.authority_type }})</p>
+      <pre style="white-space:pre-wrap; font-size:7.6pt;">{{ notice.body_markdown }}</pre>
+    </div>
+    {% else %}
+    <p>No draft legal notices generated (skipped at HITL legal notice approval gate or no eligible leads).</p>
+    {% endfor %}
+  </section>
+</body>
+</html>

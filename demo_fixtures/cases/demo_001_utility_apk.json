@@ -1,0 +1,16 @@
+{
+  "case_id": "DEMO-2026-001",
+  "title": "Fake Electricity Bill KYC APK (Synthetic Demo)",
+  "crime_category": "fake_govt_utility_apk",
+  "officer_id": "demo_io_cyberdome_01",
+  "complaint_text": "Complainant received an SMS urging immediate electricity bill KYC verification via an APK download link. After installing kseb_bill_kyc_demo.apk, SMS OTP alerts began forwarding automatically. A test payment of INR 10 was requested to demo.utility.pay@okfake.",
+  "artifact_file": "kseb_bill_kyc_demo.apk",
+  "artifact_type": "apk",
+  "seed_url": null,
+  "seed_iocs": [
+    {"type": "upi_id", "value": "demo.utility.pay@okfake"}
+  ],
+  "reported_loss_inr": 48500,
+  "expected_syndicate_id": "SYNDICATE-DEMO-01",
+  "simulated_notice": "100% synthetic harmless demo fixture — zero live criminal infrastructure."
+}
