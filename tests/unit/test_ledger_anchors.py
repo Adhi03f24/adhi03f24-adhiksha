@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import base64
 import json
+import sqlite3
 from pathlib import Path
 
+import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
@@ -133,8 +135,13 @@ def test_anchor_detects_tampered_signature_and_full_db_replacement(tmp_path: Pat
     assert valid is False
     assert "hash_mismatch" in reason
 
-    # Tamper anchor signature directly.
+    # Trigger blocks direct in-app UPDATE on ledger_anchors.
+    with pytest.raises(sqlite3.IntegrityError, match="append-only"), app_db.session() as conn:
+        conn.execute("UPDATE ledger_anchors SET signature_b64 = ?", (base64.b64encode(b"x" * 64).decode(),))
+
+    # Simulate an offline SQLite attacker dropping the trigger to tamper signature directly.
     with app_db.session() as conn:
+        conn.execute("DROP TRIGGER IF EXISTS trg_ledger_anchors_no_update")
         conn.execute("UPDATE ledger_anchors SET signature_b64 = ?", (base64.b64encode(b"x" * 64).decode(),))
     valid_sig, reason_sig, _ = mgr_after.verify_latest_anchor()
     assert valid_sig is False

@@ -54,8 +54,8 @@ def test_p0_3_bounded_streaming_upload_rejects_oversized_413(tmp_path: Path) -> 
     token = _login(client, "admin_test", "StrongPilotPass#2026")
     headers = {"Authorization": f"Bearer {token}"}
 
-    # 1.2 MiB payload exceeds 1 MiB APK cap.
-    oversized = b"A" * (1024 * 1024 + 200_000)
+    # 1.2 MiB valid-magic APK payload exceeds 1 MiB APK cap.
+    oversized = b"PK\x03\x04" + b"A" * (1024 * 1024 + 200_000)
     resp = client.post(
         "/api/v1/cases/upload",
         headers=headers,
