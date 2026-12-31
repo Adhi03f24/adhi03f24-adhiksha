@@ -28,7 +28,16 @@ async def stream_case_events(
 
     authorized = False
     if ticket:
-        authorized = container.ws_ticket_store.consume(ticket, case_id) is not None
+        ticket_officer = container.ws_ticket_store.consume(ticket, case_id)
+        if ticket_officer is not None:
+            if ticket_officer.auth_method == "local_jwt":
+                auth_state = container.officer_store.get_auth_state(ticket_officer.officer_id)
+                authorized = (
+                    auth_state is None
+                    or (auth_state[0] and ticket_officer.token_version == auth_state[1])
+                )
+            else:
+                authorized = True
     elif not auth_required:
         authorized = True
     elif token and container.settings.legacy_ws_api_key_allowed and expected:

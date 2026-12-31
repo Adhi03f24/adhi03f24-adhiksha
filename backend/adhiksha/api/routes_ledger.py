@@ -57,6 +57,7 @@ def sign_ledger_anchor(
     return {
         "anchor": anchor.to_dict(),
         "public_key_b64": container.anchor_manager.public_key_b64(),
+        "worm_mirror": anchor.worm_mirror,
     }
 
 

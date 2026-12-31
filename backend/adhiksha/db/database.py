@@ -99,3 +99,23 @@ class AppDatabase:
                     "INSERT OR IGNORE INTO schema_version (version, applied_at_utc) VALUES (?, ?)",
                     ("003_ws_tickets", dt.datetime.now(dt.UTC).isoformat()),
                 )
+
+            # 004_v1_1_officers_and_anchors: officers.is_active, officers.token_version, ledger_anchors.worm_mirror.
+            if "004_v1_1_officers_and_anchors" not in applied:
+                officer_cols = {
+                    str(r["name"]) for r in conn.execute("PRAGMA table_info(officers)").fetchall()
+                }
+                self._ensure_column(conn, "officers", "is_active", "INTEGER NOT NULL DEFAULT 1")
+                if "active" in officer_cols and "is_active" not in officer_cols:
+                    conn.execute("UPDATE officers SET is_active = active")
+                self._ensure_column(conn, "officers", "token_version", "INTEGER NOT NULL DEFAULT 0")
+                self._ensure_column(
+                    conn,
+                    "ledger_anchors",
+                    "worm_mirror",
+                    "TEXT NOT NULL DEFAULT 'unconfigured'",
+                )
+                conn.execute(
+                    "INSERT OR IGNORE INTO schema_version (version, applied_at_utc) VALUES (?, ?)",
+                    ("004_v1_1_officers_and_anchors", dt.datetime.now(dt.UTC).isoformat()),
+                )

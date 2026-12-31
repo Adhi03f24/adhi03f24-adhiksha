@@ -22,10 +22,10 @@ _INJECTION_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     (
         "instruction_override",
         re.compile(
-            r"(?i)\bignore\s+(?:all\s+|previous\s+|prior\s+|above\s+|the\s+)*instructions\b"
-            r"|\bdisregard\s+(?:all\s+|previous\s+|prior\s+|above\s+|the\s+)*instructions\b"
-            r"|\bforget\s+previous\b"
-            r"|\boverride\s+system\s+prompt\b"
+            r"(?i)\bignore\s*(?:all\s*|previous\s*|prior\s*|above\s*|the\s*)*instructions\b"
+            r"|\bdisregard\s*(?:all\s*|previous\s*|prior\s*|above\s*|the\s*)*instructions\b"
+            r"|\bforget\s*previous\b"
+            r"|\boverride\s*system\s*prompt\b"
         ),
     ),
     (

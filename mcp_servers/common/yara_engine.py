@@ -14,30 +14,60 @@ from adhiksha.security.archive_guard import inspect_zip_archive, safe_read_zip_m
 from adhiksha.security.secret_redactor import redact_secrets
 
 DEFAULT_RULES_DIR = Path(__file__).resolve().parent / "yara_rules"
+DEFAULT_EXTRA_RULES_DIRS: tuple[Path, ...] = (
+    Path(__file__).resolve().parents[1] / "mcp_apk_re" / "rules",
+)
 _MAX_MATCH_STRING_CHARS = 120
 _MAX_MATCHED_STRINGS_PER_RULE = 20
 
-_RULES_CACHE: dict[tuple[str, tuple[tuple[str, int], ...]], Any] = {}
+_RULES_CACHE: dict[tuple[tuple[str, ...], tuple[tuple[str, int], ...]], Any] = {}
+
+
+def list_rule_files(rules_dir: Path | None = None) -> list[Path]:
+    """Return sorted .yar/.yara rule files from explicit rules_dir or default rule directories."""
+    if rules_dir is not None:
+        target_dir = Path(rules_dir).resolve()
+        if not target_dir.is_dir():
+            raise FileNotFoundError(f"YARA rules directory not found: {target_dir}")
+        files = sorted(
+            p for p in target_dir.iterdir() if p.is_file() and p.suffix.lower() in {".yar", ".yara"}
+        )
+        if not files:
+            raise FileNotFoundError(f"No .yar/.yara rule files found in: {target_dir}")
+        return files
+
+    candidate_dirs = [DEFAULT_RULES_DIR, *DEFAULT_EXTRA_RULES_DIRS]
+    files = []
+    for d in candidate_dirs:
+        resolved = d.resolve()
+        if resolved.is_dir():
+            files.extend(
+                sorted(
+                    p for p in resolved.iterdir() if p.is_file() and p.suffix.lower() in {".yar", ".yara"}
+                )
+            )
+    if not files:
+        raise FileNotFoundError(
+            f"No .yar/.yara rule files found in: {[str(d) for d in candidate_dirs]}"
+        )
+    return files
 
 
 def compile_rules(rules_dir: Path | None = None) -> Any:
-    """Compile and cache all .yar/.yara files under rules_dir keyed by (dir, filenames, mtimes)."""
-    target_dir = Path(rules_dir or DEFAULT_RULES_DIR).resolve()
-    if not target_dir.is_dir():
-        raise FileNotFoundError(f"YARA rules directory not found: {target_dir}")
-
-    rule_files = sorted(
-        p for p in target_dir.iterdir() if p.is_file() and p.suffix.lower() in {".yar", ".yara"}
-    )
-    if not rule_files:
-        raise FileNotFoundError(f"No .yar/.yara rule files found in: {target_dir}")
-
-    cache_key = (str(target_dir), tuple((p.name, p.stat().st_mtime_ns) for p in rule_files))
+    """Compile and cache all .yar/.yara files keyed by (dirs, paths, mtimes)."""
+    rule_files = list_rule_files(rules_dir)
+    dir_key = tuple(sorted({str(p.parent) for p in rule_files}))
+    cache_key = (dir_key, tuple((str(p), p.stat().st_mtime_ns) for p in rule_files))
     cached = _RULES_CACHE.get(cache_key)
     if cached is not None:
         return cached
 
-    filepaths = {p.stem: str(p) for p in rule_files}
+    filepaths: dict[str, str] = {}
+    for p in rule_files:
+        namespace = p.stem
+        if namespace in filepaths:
+            namespace = f"{p.parent.name}_{p.stem}"
+        filepaths[namespace] = str(p)
     compiled = yara.compile(filepaths=filepaths)
     _RULES_CACHE[cache_key] = compiled
     return compiled

@@ -92,3 +92,75 @@ def test_tool_envelope_scrubs_secrets_hashes_canonically_and_loads_demo_dataset(
     ds2 = load_demo_dataset()
     assert "mutated" not in ds2
     assert "rdap_whois" in ds2
+
+
+def test_indian_scam_kits_yara_compiled_auto_loaded_and_low_fp() -> None:
+    import yara
+    from mcp_servers.common.yara_engine import list_rule_files
+
+    yar_path = Path("mcp_servers/mcp_apk_re/rules/indian_scam_kits.yar").resolve()
+    assert yar_path.is_file()
+    assert yar_path in list_rule_files()
+
+    compiled = yara.compile(filepath=str(yar_path))
+
+    # 1. IN_SMS_Telegram_OTP_Stealer
+    otp_payload = (
+        b"android.permission.RECEIVE_SMS "
+        b"Landroid/telephony/SmsMessage; "
+        b"https://api.telegram.org/bot123456:SYNTHETIC_FAKE/sendMessage"
+    )
+    assert "IN_SMS_Telegram_OTP_Stealer" in {m.rule for m in compiled.match(data=otp_payload)}
+    assert "IN_SMS_Telegram_OTP_Stealer" in {
+        m["rule"] for m in scan_text(otp_payload.decode("utf-8"))
+    }
+
+    # 2. IN_Fake_Utility_Govt_Lure
+    lure_payload = (
+        b"KSEB Electricity Bill Pending - RTO Challan KYC Update "
+        b"android.permission.READ_SMS"
+    )
+    assert "IN_Fake_Utility_Govt_Lure" in {m.rule for m in compiled.match(data=lure_payload)}
+
+    # 3. IN_Accessibility_Overlay_Abuse
+    a11y_payload = (
+        b"android.permission.BIND_ACCESSIBILITY_SERVICE "
+        b"performGlobalAction TYPE_WINDOW_STATE_CHANGED"
+    )
+    assert "IN_Accessibility_Overlay_Abuse" in {m.rule for m in compiled.match(data=a11y_payload)}
+
+    # 4. IN_Firebase_DeviceAdmin_Persistence
+    fb_admin_payload = (
+        b"https://scam-kit-rtdb.firebasedatabase.app/devices.json "
+        b"android.permission.BIND_DEVICE_ADMIN DeviceAdminReceiver"
+    )
+    assert "IN_Firebase_DeviceAdmin_Persistence" in {
+        m.rule for m in compiled.match(data=fb_admin_payload)
+    }
+
+    # Benign Android manifest / DEX fixture MUST produce zero hits.
+    benign_payload = (
+        b"""<?xml version="1.0" encoding="utf-8"?>
+        <manifest package="com.example.pocketnotes">
+          <uses-permission android:name="android.permission.INTERNET" />
+          <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+          <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+          <application android:label="Pocket Notes" android:allowBackup="true">
+            <activity android:name=".MainActivity" android:exported="true" />
+          </application>
+        </manifest>
+        Landroidx/appcompat/app/AppCompatActivity;
+        Lcom/example/pocketnotes/NoteEditor;
+        Reminder: pay Electricity Bill on Friday
+        """
+    )
+    assert compiled.match(data=benign_payload) == []
+    assert scan_text(benign_payload.decode("utf-8")) == []
+
+    # Alternate lure/Firebase tokens hit cleanly, while a single token alone does not.
+    alt_lure = b"PM-Kisan beneficiary e-Challan android.permission.BIND_ACCESSIBILITY_SERVICE"
+    assert "IN_Fake_Utility_Govt_Lure" in {m.rule for m in compiled.match(data=alt_lure)}
+    alt_fb = b"https://demo-c2.firebaseio.com/sms.json BIND_DEVICE_ADMIN"
+    assert "IN_Firebase_DeviceAdmin_Persistence" in {m.rule for m in compiled.match(data=alt_fb)}
+    single_lure_only = b"KSEB bill viewer READ_SMS"
+    assert "IN_Fake_Utility_Govt_Lure" not in {m.rule for m in compiled.match(data=single_lure_only)}

@@ -14,12 +14,17 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH=/app/backend:/app \
     PATH="/opt/jadx/bin:${PATH}"
 
-RUN apt-get update \
+RUN --mount=type=secret,id=extra_ca,required=false \
+    apt-get update \
     && apt-get install -y --no-install-recommends \
         default-jre-headless \
         curl \
         unzip \
         ca-certificates \
+    && if [ -f /run/secrets/extra_ca ]; then \
+        cp /run/secrets/extra_ca /usr/local/share/ca-certificates/extra-build-ca.crt \
+        && update-ca-certificates; \
+       fi \
     && curl -fsSL "https://github.com/skylot/jadx/releases/download/v${JADX_VERSION}/jadx-${JADX_VERSION}.zip" \
         -o /tmp/jadx.zip \
     && echo "${JADX_SHA256}  /tmp/jadx.zip" | sha256sum -c - \
@@ -28,6 +33,10 @@ RUN apt-get update \
     && chmod -R a+rX /opt/jadx \
     && chmod 0755 /opt/jadx/bin/jadx \
     && rm -f /tmp/jadx.zip \
+    && if [ -f /usr/local/share/ca-certificates/extra-build-ca.crt ]; then \
+        rm -f /usr/local/share/ca-certificates/extra-build-ca.crt \
+        && update-ca-certificates --fresh; \
+       fi \
     && apt-get purge -y --auto-remove curl unzip \
     && rm -rf /var/lib/apt/lists/* \
     && jadx --version

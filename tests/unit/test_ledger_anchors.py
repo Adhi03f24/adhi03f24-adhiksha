@@ -180,3 +180,127 @@ def test_ledger_anchor_api_endpoints_and_verify(tmp_path: Path) -> None:
         assert hb["ledger_anchor_valid"] is True
         assert hb["pdf_renderer_active"] in {"weasyprint", "reportlab_fallback"}
         assert hb["ws_fanout_backend"] == "memory"
+
+
+def test_anchor_worm_replication_configured_failure_and_unconfigured(
+    tmp_path: Path,
+    monkeypatch: object,
+) -> None:
+    import httpx
+    import pytest
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    from pydantic import SecretStr
+
+    assert isinstance(monkeypatch, pytest.MonkeyPatch)
+    priv_b64, pub_b64 = _gen_ed25519_seed_b64()
+    pub_key = Ed25519PublicKey.from_public_bytes(base64.b64decode(pub_b64))
+
+    # 1. Unconfigured WORM URL -> never posts, reports worm_mirror='unconfigured'.
+    calls: list[dict[str, object]] = []
+
+    def _mock_post(url: str, *, json: dict[str, object], headers: dict[str, str], timeout: float) -> object:
+        calls.append({"url": url, "json": json, "headers": headers, "timeout": timeout})
+        return httpx.Response(201, json={"ok": True})
+
+    monkeypatch.setattr("adhiksha.ledger.anchors.httpx.post", _mock_post)
+
+    settings_unconf = Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        storage_root=tmp_path / "unconf",
+        execution_mode="demo",
+        auth_mode="optional",
+        mcp_transport="in_process",
+        ledger_signing_key_b64=SecretStr(priv_b64),
+    )
+    app_unconf = create_app(settings_unconf)
+    with TestClient(app_unconf) as client:
+        resp = client.post("/api/v1/ledger/anchors/sign")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["worm_mirror"] == "unconfigured"
+        assert body["anchor"]["worm_mirror"] == "unconfigured"
+    assert calls == []
+
+    # 2. Configured WORM URL + Bearer token -> posts exact signed JSON with 5s timeout.
+    settings_conf = Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        storage_root=tmp_path / "conf",
+        execution_mode="demo",
+        auth_mode="optional",
+        mcp_transport="in_process",
+        ledger_signing_key_b64=SecretStr(priv_b64),
+        ledger_anchor_worm_url="https://worm.internal.invalid/anchors",
+        ledger_anchor_worm_bearer_token=SecretStr("worm-secret-bearer-token"),
+    )
+    app_db = AppDatabase(settings_conf.app_db_path)
+    ledger = SQLiteForensicLedger(settings_conf.ledger_db_path)
+    _append_sample(ledger, case_id="CASE-WORM")
+    mgr = LedgerAnchorManager(settings_conf, app_db, ledger)
+    anchor = mgr.sign_current_head(actor_id="ADM-01:off_1")
+    assert anchor.worm_mirror == "replicated"
+    assert len(calls) == 1
+    call = calls[0]
+    assert call["url"] == "https://worm.internal.invalid/anchors"
+    assert call["timeout"] == 5.0
+    assert call["headers"] == {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer worm-secret-bearer-token",
+    }
+    posted = call["json"]
+    assert isinstance(posted, dict)
+    assert set(posted.keys()) == {
+        "anchor_id",
+        "seq_id",
+        "head_hash",
+        "key_id",
+        "signature_b64",
+        "anchored_at_utc",
+        "actor_id",
+    }
+    assert posted == anchor.signed_payload_dict()
+    pub_key.verify(
+        base64.b64decode(str(posted["signature_b64"])),
+        f"{posted['seq_id']}|{posted['head_hash']}|{posted['anchored_at_utc']}".encode("ascii"),
+    )
+    # Persisted status matches honest outcome.
+    assert mgr.list_anchors(limit=1)[0].worm_mirror == "replicated"
+
+    # 3. WORM failure (HTTP 503 or timeout) is non-fatal and reports 'failed'.
+    def _mock_fail(url: str, *, json: dict[str, object], headers: dict[str, str], timeout: float) -> object:
+        del url, json, headers, timeout
+        raise httpx.ConnectTimeout("timed out")
+
+    monkeypatch.setattr("adhiksha.ledger.anchors.httpx.post", _mock_fail)
+    failed_anchor = mgr.sign_current_head(actor_id="ADM-01:off_1")
+    assert failed_anchor.worm_mirror == "failed"
+    assert mgr.list_anchors(limit=1)[0].worm_mirror == "failed"
+    valid, reason, _ = mgr.verify_latest_anchor()
+    assert valid is True
+    assert reason == "anchor_verified"
+
+    # 4. HTTP 503 without Bearer token omits Authorization header and records 'failed'.
+    no_tok_calls: list[dict[str, object]] = []
+
+    def _mock_503(url: str, *, json: dict[str, object], headers: dict[str, str], timeout: float) -> object:
+        no_tok_calls.append({"url": url, "json": json, "headers": headers, "timeout": timeout})
+        return httpx.Response(503, text="service unavailable")
+
+    monkeypatch.setattr("adhiksha.ledger.anchors.httpx.post", _mock_503)
+    settings_no_tok = Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        storage_root=tmp_path / "notok",
+        execution_mode="demo",
+        auth_mode="optional",
+        mcp_transport="in_process",
+        ledger_signing_key_b64=SecretStr(priv_b64),
+        ledger_anchor_worm_url="https://worm.internal.invalid/anchors",
+    )
+    mgr_no_tok = LedgerAnchorManager(
+        settings_no_tok,
+        AppDatabase(settings_no_tok.app_db_path),
+        SQLiteForensicLedger(settings_no_tok.ledger_db_path),
+    )
+    a_503 = mgr_no_tok.sign_current_head(actor_id="ADM-01")
+    assert a_503.worm_mirror == "failed"
+    assert len(no_tok_calls) == 1
+    assert "Authorization" not in no_tok_calls[0]["headers"]  # type: ignore[operator]

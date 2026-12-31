@@ -96,6 +96,18 @@ export interface OfficerProfile {
   ledger_actor_id: string;
 }
 
+export interface OfficerAccount {
+  officer_id: string;
+  username: string;
+  full_name: string;
+  badge_id: string;
+  unit_name: string;
+  role: OfficerRole;
+  is_active: boolean;
+  active: boolean;
+  created_at_utc: string;
+}
+
 export interface RuntimeConfig {
   adhiksha_env: string;
   execution_mode: ExecutionMode;
@@ -108,6 +120,7 @@ export interface RuntimeConfig {
   graph_backend: string;
   ledger_backend: string;
   ledger_anchor_configured?: boolean;
+  ledger_anchor_worm_configured?: boolean;
   ws_fanout_backend?: "memory" | "redis";
   sandbox_runtime: string;
   ocr_backend: string;

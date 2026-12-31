@@ -5,10 +5,13 @@ import { ChevronDown, Cpu, Database, FlaskConical, Plug, Shield } from "lucide-r
 
 import { api } from "@/lib/api";
 import type { AdapterCapability, HealthResponse, RuntimeConfig } from "@/lib/types";
+import { useAuth } from "@/components/auth/AuthContext";
 import { SafeDemoGallery } from "@/components/intake/SafeDemoGallery";
+import { OfficerManagementPanel } from "@/components/settings/OfficerManagementPanel";
 import { StatusChip } from "@/components/ui/StatusChip";
 
 export default function SettingsPage() {
+  const { officer } = useAuth();
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [runtime, setRuntime] = useState<RuntimeConfig | null>(null);
   const [adapters, setAdapters] = useState<AdapterCapability[]>([]);
@@ -145,6 +148,9 @@ export default function SettingsPage() {
           </dl>
         </div>
       </section>
+
+      {/* Admin-only Officer Management Panel */}
+      {officer?.role === "admin" && <OfficerManagementPanel />}
 
       {/* Plug-and-Play MCP Adapter Matrix */}
       <section className="overflow-hidden rounded-md border border-hairline bg-panel">

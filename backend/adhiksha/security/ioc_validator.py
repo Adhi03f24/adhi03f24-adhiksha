@@ -433,6 +433,7 @@ def extract_iocs_from_text(
     provider_mode: ProviderMode = ProviderMode.LIVE,
     confidence: ConfidenceLevel = ConfidenceLevel.MEDIUM,
     pivot_depth: int = 0,
+    metadata: dict[str, object] | None = None,
 ) -> list[IOCRecord]:
     """Deterministically extract and validate supported IOCs from free text (deduplicated by ioc_id)."""
     if not text:
@@ -458,6 +459,7 @@ def extract_iocs_from_text(
                 provider_mode=provider_mode,
                 pivot_depth=pivot_depth,
                 first_seen_utc=now,
+                metadata=metadata,
             )
         )
         return True

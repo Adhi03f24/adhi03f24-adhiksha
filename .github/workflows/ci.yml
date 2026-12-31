@@ -63,4 +63,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Validate Compose profiles
-        run: docker compose --profile core --profile neo4j --profile redis config --quiet
+        run: docker compose --profile core --profile neo4j --profile redis --profile dynamic config --quiet

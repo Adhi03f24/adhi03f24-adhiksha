@@ -12,7 +12,7 @@ ARG NEXT_PUBLIC_API_BASE_URL=http://localhost:8000
 ARG NEXT_PUBLIC_WS_BASE_URL=ws://localhost:8000
 ENV NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL}
 ENV NEXT_PUBLIC_WS_BASE_URL=${NEXT_PUBLIC_WS_BASE_URL}
-RUN npm run build
+RUN mkdir -p /app/public && npm run build
 
 FROM node:22-alpine AS runner
 WORKDIR /app

@@ -87,13 +87,30 @@ def get_current_officer(
     bearer = _extract_bearer(authorization)
     if bearer:
         try:
-            return container.token_manager.verify_access_token(bearer)
+            officer = container.token_manager.verify_access_token(bearer)
         except (jwt.PyJWTError, ValueError, KeyError) as exc:
             raise APIError(
                 status_code=401,
                 error_code="INVALID_TOKEN",
                 message=f"Invalid or expired bearer token: {exc}",
             ) from exc
+        if officer.auth_method == "local_jwt":
+            auth_state = container.officer_store.get_auth_state(officer.officer_id)
+            if auth_state is not None:
+                is_active, db_token_version = auth_state
+                if not is_active:
+                    raise APIError(
+                        status_code=403,
+                        error_code="ACCOUNT_DISABLED",
+                        message="Officer account is disabled.",
+                    )
+                if officer.token_version != db_token_version:
+                    raise APIError(
+                        status_code=401,
+                        error_code="SESSION_REVOKED",
+                        message="Session has been revoked. Please sign in again.",
+                    )
+        return officer
 
     expected_key = container.settings.adhiksha_api_key.get_secret_value().strip()
     if x_api_key and expected_key and secrets.compare_digest(x_api_key, expected_key):

@@ -1,7 +1,7 @@
-# PROJECT ADHIKSHA `v1.0`
+# PROJECT ADHIKSHA `v1.1`
 
 [![CI](https://github.com/Adhi03f24/adhi03f24-adhiksha/actions/workflows/ci.yml/badge.svg)](https://github.com/Adhi03f24/adhi03f24-adhiksha/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-v1.0.0-22d3ee)](https://github.com/Adhi03f24/adhi03f24-adhiksha/releases/tag/v1.0.0)
+[![Release](https://img.shields.io/badge/release-v1.1-22d3ee)](https://github.com/Adhi03f24/adhi03f24-adhiksha/releases)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
 [![Python 3.12](https://img.shields.io/badge/python-3.11%2B-3776ab)](pyproject.toml)
 [![Next.js 15](https://img.shields.io/badge/next.js-15-0f172a)](frontend/package.json)
@@ -10,33 +10,33 @@
 
 ![ADHIKSHA War Room — Active Investigations & Syndicate Queue](docs/screenshots/07_overview_populated.png)
 
-**ADHIKSHA `v1.0`** is a **Tier-1 Cybercrime First-Hour Triage & Cross-FIR Attribution Workbench** — local-first, zero-trust, officer-controlled, and aligned with Indian statutory workflows such as **Kerala Police Cyberdome**, **MHA I4C / CFCFRMS**, **BNSS 2023 Section 94**, and **BSA 2023 Section 63**, while remaining globally extensible through plug-and-play FastMCP adapters.
+**ADHIKSHA `v1.1`** is a **Tier-1 Cybercrime First-Hour Triage & Cross-FIR Attribution Workbench** — local-first, zero-trust, officer-controlled, and aligned with Indian statutory workflows such as **Kerala Police Cyberdome**, **MHA I4C / CFCFRMS**, **BNSS 2023 Section 94**, and **BSA 2023 Section 63**, while remaining globally extensible through plug-and-play FastMCP adapters.
 
-From a single seed artifact — a malicious **Android APK**, **phishing URL**, **PDF FIR / bank statement**, **WhatsApp / fake-UPI screenshot**, **UPI ID**, **12-digit UTR**, **phone number**, **crypto wallet**, or **complaint text** — ADHIKSHA validates file magic bytes & SHA-256 hashes via **bounded streaming uploads (`HTTP 413` / `HTTP 400`)**, reverse-engineers artifacts offline inside **isolated FastMCP worker processes**, enforces **mandatory `/login` SQLite `scrypt` RBAC via an `HttpOnly` BFF proxy**, pauses at **per-hop anti-canary HITL approval gates**, renders a **strictly live Cytoscape.js Cross-FIR Syndicate Graph** (zero mock data in `live` mode), and generates draft **PDF (BSA Sec 63)**, **Evidence JSON**, and **strict OASIS STIX 2.1** bundles anchored with **Ed25519 signed ledger checkpoints**.
+From a single seed artifact — a malicious **Android APK**, **phishing URL**, **PDF FIR / scanned image-only PDF / bank statement**, **WhatsApp / fake-UPI screenshot**, **UPI ID**, **12-digit UTR**, **phone number**, **crypto wallet**, or **complaint text** — ADHIKSHA validates file magic bytes & SHA-256 hashes via **bounded streaming uploads (`HTTP 413` / `HTTP 400`)**, reverse-engineers artifacts offline inside **isolated FastMCP worker processes** (with **`jadx 1.5.7`**, **Indian scam APK YARA rules**, and **RapidOCR fallback** for scanned PDFs/screenshots), enforces **mandatory `/login` SQLite `scrypt` RBAC + Admin Officer Management UI via an `HttpOnly` BFF proxy**, pauses at **per-hop anti-canary HITL approval gates**, renders a **strictly live Cytoscape.js Cross-FIR Syndicate Graph** (zero mock data in `live` mode), and generates draft **PDF (BSA Sec 63 via WeasyPrint `70.0` in Docker or ReportLab fallback)**, **Evidence JSON**, and **strict OASIS STIX 2.1** bundles anchored with **Ed25519 signed ledger checkpoints** and an optional **off-box WORM HTTP replication hook**.
 
-> **Documentation Suite (`v1.0.0`):**
-> - **[`docs/LIVE_CAPABILITIES_AND_BOUNDARIES.md`](docs/LIVE_CAPABILITIES_AND_BOUNDARIES.md)** — Brutally honest breakdown of what is **verified working live today** vs. what requires Docker isolation, agency API keys, or Phase-2 infrastructure.
-> - **[`FULL_DOCUMENTATION.md`](FULL_DOCUMENTATION.md)** — Complete operator & engineering manual with **20 fresh screenshots** of every page, tab, option, auth portal, API endpoint (`38` REST + `1` WS + `4` BFF), all `28` MCP tools, ontology, and `.env` reference.
-> - **[`IMPROVEMENT.md`](IMPROVEMENT.md)** — Complete audit log (`P0`–`P3` + `v1.1-1`–`v1.1-9` all resolved) and deferred enterprise roadmap items.
+> **Documentation Suite (`v1.1`):**
+> - **[`docs/LIVE_CAPABILITIES_AND_BOUNDARIES.md`](docs/LIVE_CAPABILITIES_AND_BOUNDARIES.md)** — Brutally honest breakdown of what is **verified working live today** vs. what requires Linux kernel support, agency API keys, or enterprise infrastructure.
+> - **[`FULL_DOCUMENTATION.md`](FULL_DOCUMENTATION.md)** — Complete operator & engineering manual with **20 fresh screenshots** of every page, tab, option, auth portal, API endpoint, MCP tools, ontology, and `.env` reference.
+> - **[`IMPROVEMENT.md`](IMPROVEMENT.md)** — Complete audit log (`P0`–`P3` + `v1.1-1`–`v1.1-9`) and roadmap items.
 
 ---
 
-## Features at a Glance (`v1.0`)
+## Features at a Glance (`v1.1`)
 
 | Capability | What It Does |
 | :--- | :--- |
-| **One-Command 6-Service Stack** | `npm run dev` (`scripts/dev.mjs`) boots Next.js 15 (`:3000`), FastAPI (`:8000`), and all 4 FastMCP Streamable-HTTP workers (`127.0.0.1:8101–8104`) with clean teardown on `Ctrl+C`. |
-| **Multi-Modal Evidence Intake** | Drag-and-drop `.apk`, `.pdf` (**`pypdf`** with `100`-page/`250k`-char caps), or screenshots (`.png`/`.jpg`/`.webp` with local **Tesseract OCR + pure-Python `rapidocr` fallback** extracting UTRs, UPI VPAs & phones). Uses **magic-byte verification** (`PK\x03\x04`, `%PDF-`, PNG/JPEG/WebP — `HTTP 400 INVALID_FILE_MAGIC`), **real-time upload progress / speed / ETA / Cancel**, bounded `1 MiB` streaming uploads (`HTTP 413`), and client-side WebCrypto SHA-256. |
+| **One-Command Stack & Ollama Setup** | `npm run dev` (`scripts/dev.mjs`) boots Next.js 15 (`:3000`), FastAPI (`:8000`), and all 4 FastMCP Streamable-HTTP workers (`127.0.0.1:8101–8104`). `npm run setup:ollama` (`scripts/setup-ollama.mjs`) detects VRAM/RAM, picks `qwen2.5` (`32b`/`14b`/`7b`/`3b`), and configures `.env` (`--dry-run` supported). |
+| **Multi-Modal Evidence Intake & Scanned PDF OCR** | Drag-and-drop `.apk`, `.pdf` (**`pypdf`** with `100`-page/`250k`-char caps + **automatic offline `rapidocr` fallback** on up to `15` image-only pages via `pypdfium2` or `pypdf` embedded images, tagged `pdf_rapidocr`), or screenshots (`.png`/`.jpg`/`.webp` with local **Tesseract OCR + pure-Python `rapidocr` fallback**). Uses **magic-byte verification** (`HTTP 400 INVALID_FILE_MAGIC`), **real-time upload progress / speed / ETA / Cancel**, bounded `1 MiB` streaming uploads (`HTTP 413`), and client-side WebCrypto SHA-256. |
 | **Isolated FastMCP Transport (`P0-1`)** | `MCP_TRANSPORT=http` (enforced in `live` mode) dispatches all 4 FastMCP servers over streamable-HTTP RPC bound to `127.0.0.1` by default, with vault/rules path containment, fail-closed `MCP_WORKER_UNAVAILABLE`, **bounded exponential backoff + jitter**, and **per-server `ServerCircuitBreaker`** (`CIRCUIT_OPEN`). |
-| **Mandatory Auth, RBAC & BFF Proxy (`P0-2`, `P0-5`)** | Next.js edge middleware redirects unauthenticated pages directly to **`/login`**. Backed by BFF proxy (`/api/proxy/api/v1/*`), `HttpOnly; SameSite=Strict` cookies, CSRF origin/`Sec-Fetch-Site` checks, **single-use 30s opaque WS tickets**, SQLite salted `scrypt` `OfficerStore`, login rate limiting (`429`), 4-tier RBAC (`viewer`, `investigator`, `supervisor_approver`, `admin`), and JWT-bound ledger `actor_id` non-repudiation. |
-| **Zero-Egress Static APK RE (`mcp_apk_re`)** | `androguard` **v3 → v2 → v1 DER signing cert extraction** (`SIGNING_CERT_SHA256`, `sig_scheme`, `serial_hex`, debug-cert supernode handling), permissions & components, `.so` inspection (`pyelftools`), **YARA scanning (`25 MB`/entry, `100 MB` total)**, and **refined packer detection** (zero false positives on legitimate React Native/Flutter/media/fonts). |
+| **Mandatory Auth, RBAC & Officer Management UI** | Next.js edge middleware redirects unauthenticated pages directly to **`/login`**. Backed by BFF proxy (`/api/proxy/api/v1/*`), `HttpOnly; SameSite=Strict` cookies, CSRF origin/`Sec-Fetch-Site` checks, **single-use 30s opaque WS tickets**, SQLite salted `scrypt` `OfficerStore`, login rate limiting (`429`), 4-tier RBAC, and an **admin-only Officer Management panel** in `/settings` (create, enable/disable with `400 CANNOT_DISABLE_SELF` / `403 ACCOUNT_DISABLED`, password reset, JWT `token_version` & WS ticket revocation). |
+| **Zero-Egress Static APK RE & Indian Scam YARA** | `androguard` **v3 → v2 → v1 DER signing cert extraction**, permissions & components, `.so` inspection (`pyelftools`), **containerized `jadx 1.5.7` decompilation** (`--profile core`), **YARA scanning (`25 MB`/entry, `100 MB` total)** including `indian_scam_kits.yar` (4 Indian OTP-stealer/utility-lure/accessibility/Firebase rules), and **refined packer detection** (zero false positives on React Native/Flutter/media/fonts). |
 | **Offline Static C2/IOC Extractor (`static_c2_extractor.py`)** | Scans `classes*.dex`, `resources.arsc` (XML key provenance), `assets/` & `res/raw/`, bounded **Base64/Hex deobfuscation**, and bounded **custom `.so` libraries** (`libapp.so`). Extracts HTTP(S), **`ws://`/`wss://`**, Firebase hosts, masked Telegram bots, UPI IDs & phones — with a **benign-SDK boilerplate denylist** and **`ioc_provenance` badges** surfaced directly in the Forensics UI. |
-| **Dynamic Web Detonation (`mcp_web_re`)** | 5 tools inside isolated ephemeral Playwright + SSRF-enforcing HTTP/CONNECT egress proxy (redirect chain, DOM, screenshot, XHR, TLS, **Favicon MMH3**). **Fails closed (`SANDBOX_UNAVAILABLE`)** on bare workstations outside Docker. |
-| **Prompt-Injection Firewall & Fail-Closed UI** | Neutralizes adversarial strings inside APKs, PDFs, phishing DOMs, and OCR screenshots. Renders calm fail-closed states (`SANDBOX_UNAVAILABLE`, `ADAPTER_UNCONFIGURED`, `SSRF_BLOCKED`) instead of raw error boxes or fake data. |
+| **Dynamic Web & Optional Dynamic APK Sandboxes** | `mcp_web_re` (5 tools) live-verified in Docker `--profile core` with **Playwright Chromium `161.0.8219.4`** + SSRF-enforcing `egress-proxy:3128` (`SANDBOX_UNAVAILABLE` on bare hosts). Optional `--profile dynamic` adds **`redroid` + `mitmproxy` (`block_global=true`)** on zero-internet `dynamic_net` mounting **`sandbox/frida_hooks/c2_ssl_dex_dump.js`** (requires Linux `binder_linux` / optional `/dev/kvm`). |
+| **Prompt-Injection Firewall & Fail-Closed UI** | Neutralizes adversarial strings inside APKs, PDFs (including OCR whitespace-collapsed overrides), phishing DOMs, and OCR screenshots. Renders calm fail-closed states (`SANDBOX_UNAVAILABLE`, `ADAPTER_UNCONFIGURED`, `SSRF_BLOCKED`) instead of raw error boxes or fake data. |
 | **Wired OSINT & Agency Adapters (`P1-2`)** | 9 free/optional-key OSINT tools (parallelized DNS `~77 ms`, `RDAP`, `crt.sh`, `ASN/Geo`, `urlscan`, `virustotal`, `abuseipdb`, GitHub/paste leaks, crypto, gated Telegram) + 7 agency adapter slots (`Shodan/Censys`, Bank KYC, CDR/IPDR, I4C). Unconfigured keys stay `UNCONFIGURED` in `live` mode. |
 | **Per-Hop Anti-Canary HITL Gates (`P1-1`)** | LangGraph native `interrupt()` pauses before external OSINT (`depth_0_only` safe default vs explicit `up_to_max_depth`) and before drafting legal notices. Includes **restart recovery** (`Resume from Checkpoint`). |
 | **Strictly Live Syndicate Graph** | Dual backend (**SQLite + NetworkX** default, optional **Neo4j 5.25**). Cytoscape.js renders **exclusively live backend entities** (zero hardcoded demo/mock nodes in `live` mode), CDN/debug-cert supernode toggle, community detection, **4-factor Weakest OPSEC Link scoring**, and clean empty state. |
-| **Exports & Signed Immutable Ledger (`P2-5`)** | Live **PDF** (BSA 2023 Sec 63 template via WeasyPrint or ReportLab fallback), **Canonical JSON**, **draft BNSS 2023 Sec 94 Notices**, and **strict OASIS STIX 2.1**. Append-only SHA-256 hash chain with **abort triggers on both `audit_ledger` and `ledger_anchors`** plus **Ed25519 signed checkpoint anchors**. |
+| **Exports, Signed Immutable Ledger & WORM Hook** | Live **PDF** (BSA 2023 Sec 63 template via **WeasyPrint `70.0`** in Docker or ReportLab fallback), **Canonical JSON**, **draft BNSS 2023 Sec 94 Notices**, and **strict OASIS STIX 2.1**. Append-only SHA-256 hash chain with **abort triggers on both `audit_ledger` and `ledger_anchors`**, **Ed25519 signed checkpoint anchors**, and optional **`LEDGER_ANCHOR_WORM_URL`** HTTP replication (`replicated` / `failed` / `unconfigured`). |
 
 ---
 
@@ -100,11 +100,15 @@ Open **`http://localhost:3000`**.
 # Validate Compose syntax (core + neo4j profiles)
 make compose-check
 
-# Boot Backend + Frontend + Demo Phish + 4 isolated FastMCP workers + Egress Proxy
-docker compose --profile core up --build
+# Boot Backend + Frontend + Demo Phish + 4 isolated FastMCP workers + Egress Proxy (live-verified: jadx 1.5.7, Playwright Chromium 161, WeasyPrint 70.0)
+docker compose --profile core up -d
 
 # Optional: enable Neo4j 5.25 Knowledge Graph backend
-docker compose --profile core --profile neo4j up --build
+docker compose --profile core --profile neo4j up -d
+
+# Optional: offline dynamic Android sandbox (redroid + mitmproxy sinkhole + Frida hooks).
+# Requires a Linux host kernel with binder_linux (/dev/binderfs) and ideally /dev/kvm.
+docker compose --profile dynamic up -d
 ```
 
 > **Note:** For production `EXECUTION_MODE=live` deployments, set `AUTH_MODE=required`, `JWT_SECRET_KEY` (≥32 chars), `MCP_TRANSPORT=http`, `LEDGER_SIGNING_KEY_PATH` (or `_B64`), and either `LOCAL_OFFICER_BOOTSTRAP_USER` + `LOCAL_OFFICER_BOOTSTRAP_PASSWORD` or `OIDC_*` variables. See [`IMPROVEMENT.md`](IMPROVEMENT.md) (`v1.1-1`) for the Docker Compose env passthrough checklist.
@@ -147,9 +151,11 @@ When `EXECUTION_MODE=demo`, the main `/` workspace stays clean for operational i
 | Dedicated Local Inference Server | `vllm` | `VLLM_BASE_URL`, `LLM_MODEL`, optional `VLLM_API_KEY` |
 | Cloud Demo / Rapid Triage | `gemini` / `openai` / `anthropic` | `GEMINI_API_KEY` / `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` |
 
-Install optional LLM extras:
+Install optional LLM extras or run one-command local Ollama setup:
 ```bash
 uv pip install --python .venv/bin/python -e ".[llm]"
+npm run setup:ollama             # Detect GPU VRAM/RAM, pull qwen2.5 model, update .env
+node scripts/setup-ollama.mjs --dry-run
 ```
 
 ---
@@ -167,14 +173,14 @@ Cyber units (e.g., Kerala Police Cyberdome, state Cyber Cells, I4C / CFCFRMS tea
 ## Testing, CI & Verification
 
 ```bash
-make test             # Full pytest suite (201 tests: unit, integration, security, e2e — 0 warnings)
-make test-unit        # Unit tests (PDF/OCR, packer detector, anchors, breaker, WS fanout, v1.1 fixes)
+make test             # Full hermetic pytest suite (220 tests: unit, integration, security, e2e — 0 failed)
+make test-unit        # Unit tests (scanned PDF RapidOCR, YARA Indian scam kits, officer mgmt, WORM anchors)
 make test-security    # Prompt-injection E2E + XSS escaping + Sprint 1 P0 hardening + RFC 5987 headers
 make test-e2e         # Fresh DB -> 3 cases -> both HITL gates -> SYNDICATE-DEMO-01 -> PDF/JSON/STIX -> Ledger
 make lint             # Ruff check across backend, mcp_servers, sandboxes, demo_fixtures, tests
-make typecheck        # Strict mypy check (112 source files)
+make typecheck        # Strict mypy check (107 source files)
 make frontend-build   # tsc --noEmit + eslint + next build (standalone, 11 routes)
-make compose-check    # Validate Docker Compose syntax (core + neo4j + redis profiles)
+docker compose --profile core --profile neo4j --profile redis --profile dynamic config --quiet
 ```
 
 All checks above run automatically on every push and PR via [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
@@ -185,27 +191,28 @@ All checks above run automatically on every push and PR via [`.github/workflows/
 
 - **Backend returns `401 UNAUTHORIZED`:** When `AUTH_MODE=required` (default in `live`/`production`), sign in via `/login` (or send `Authorization: Bearer <jwt>`). For local dev demos, keep `EXECUTION_MODE=demo` and `AUTH_MODE=optional`.
 - **`MCP_WORKER_UNAVAILABLE` / `CIRCUIT_OPEN`:** In `MCP_TRANSPORT=http` mode, confirm the corresponding FastMCP container (`8101`–`8104`) is healthy; after 5 consecutive failures the circuit breaker opens for 30s before probing again.
-- **`WeasyPrint` fallback warning:** Without system Pango/Cairo libs, ADHIKSHA logs a `WARNING` once and falls back cleanly to pure-Python `ReportLabRenderer` (`pdf_renderer_active` is shown in `/api/v1/health` and `/settings`).
-- **`tesseract` missing on host:** `EXECUTION_MODE=demo` uses a graceful fallback; for live OCR on host install `tesseract-ocr` (already baked into `backend/Dockerfile`).
+- **`WeasyPrint` fallback warning:** Inside Docker (`backend/Dockerfile`), **`WeasyPrint 70.0`** is installed (with a harmless read-only `Fontconfig` cache warning). Bare Windows hosts without Pango/Cairo fall back cleanly to pure-Python `ReportLabRenderer` (`pdf_renderer_active` is shown in `/api/v1/health` and `/settings`).
+- **`tesseract` missing on host:** `rapidocr-onnxruntime` runs automatically for screenshots and scanned image-only PDFs (up to `15` pages); for higher-fidelity URL capture on bare hosts install `tesseract-ocr` (already baked into `backend/Dockerfile`).
 - **Missing static styles after frontend rebuild:** Re-run `./scripts/run_adhiksha.sh` (refreshes `.next/static` and `public/` cleanly on every launch).
 - **Regenerating screenshots:** Run `.venv/bin/python scripts/capture_docs_screenshots.py` (auto-starts isolated temporary servers on `:8000` / `:3000` and cleans up afterward).
 
 ---
 
-## Honest v1.0 Boundaries
+## Honest v1.1 Boundaries
 
 See **[`docs/LIVE_CAPABILITIES_AND_BOUNDARIES.md`](docs/LIVE_CAPABILITIES_AND_BOUNDARIES.md)** for the full table. In short:
-- **Static triage only for APKs:** Packed/runtime-encrypted APKs are flagged as `DataGapItem` notices for isolated dynamic handoff (`FRIDA_MCP_URL` adapter slot, not bundled).
-- **Live phishing URL detonation requires Docker:** `mcp_web_re` fails closed (`SANDBOX_UNAVAILABLE`) on bare workstations (`npm run dev`); use `docker compose --profile core up --build` for ephemeral Playwright + `egress-proxy` isolation.
+- **Dynamic Android unpacking requires Linux `binder_linux` / KVM:** `--profile dynamic` (`redroid` + `mitmproxy` sinkhole + `sandbox/frida_hooks/c2_ssl_dex_dump.js`) passes Compose config validation, but was not booted on this verification host (`/dev/binderfs` and `/dev/kvm` absent).
+- **Live phishing URL detonation requires Docker:** Verified inside `--profile core` (Playwright Chromium `161.0.8219.4` + `egress-proxy:3128`); bare workstations (`npm run dev`) fail closed with `SANDBOX_UNAVAILABLE`.
 - **Unconfigured paid/govt keys stay `UNCONFIGURED`:** `VT_API_KEY`, `SHODAN_API_KEY`, AbuseIPDB, URLScan, Censys, Bank KYC, CDR/IPDR, and I4C/CFCFRMS require authorized agency keys in `.env` / `adapters.yaml`.
-- **Single-node SQLite is for single-officer pilots:** Multi-officer Cyberdome production requires PostgreSQL + Neo4j + off-box WORM Ed25519 anchor shipping + dedicated local Ollama/vLLM GPU server.
+- **Off-box WORM receiver is optional:** `LEDGER_ANCHOR_WORM_URL` is implemented and tested with mocked HTTP endpoints; it honestly reports `"unconfigured"` until pointed at a real agency WORM endpoint.
+- **Single-node SQLite is for single-officer pilots:** Multi-officer Cyberdome production requires PostgreSQL + Neo4j + Redis + dedicated local Ollama/vLLM GPU server.
 - **Legal outputs are officer-verified templates:** Draft BSA 2023 Sec 63 / BNSS 2023 Sec 94 documents are never auto-filed or auto-transmitted.
 
 ---
 
-## Release Status (`v1.0.0`)
+## Release Status (`v1.1`)
 
-All **5/5 `P0` blockers**, **9/9 `P1` gaps + APK packer detection**, **core `P2`/`P3` resilience/anchoring/UI/CI items**, **9/9 post-audit `v1.1` polish fixes**, and **live-mode hardening (`v3→v2→v1` signing certs, offline static C2 extractor with provenance badges, magic-byte intake validation, `rapidocr` fallback, zero-mock live graph)** are resolved in **`v1.0.0`**. See **[`IMPROVEMENT.md`](IMPROVEMENT.md)** and **[`docs/LIVE_CAPABILITIES_AND_BOUNDARIES.md`](docs/LIVE_CAPABILITIES_AND_BOUNDARIES.md)**.
+All **`v1.0` core milestones** plus **`v1.1` upgrades** (scanned image-only PDF RapidOCR fallback with `pdf_rapidocr` provenance, Indian scam APK YARA ruleset, Admin Officer Management backend + `/settings` UI, off-box WORM Ed25519 anchor replication hook, hermetic `220`-test suite, live-verified Docker `--profile core` with `jadx 1.5.7` / Playwright Chromium `161` / WeasyPrint `70.0`, `--profile dynamic` Redroid + mitmproxy + Frida hook script, and `npm run setup:ollama`) are verified in **`v1.1`**. See **[`IMPROVEMENT.md`](IMPROVEMENT.md)** and **[`docs/LIVE_CAPABILITIES_AND_BOUNDARIES.md`](docs/LIVE_CAPABILITIES_AND_BOUNDARIES.md)**.
 
 ---
 

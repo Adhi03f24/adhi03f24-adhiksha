@@ -81,6 +81,8 @@ class Settings(BaseSettings):
     ledger_signing_key_b64: SecretStr = SecretStr("")
     ledger_public_keyring_json: str = ""
     ledger_anchor_mirror_path: str = ""
+    ledger_anchor_worm_url: str = ""
+    ledger_anchor_worm_bearer_token: SecretStr = SecretStr("")
     storage_root: Path = Path("./storage")
 
     # --- WebSocket Fanout Backend (P2-1) ---
@@ -240,6 +242,7 @@ class Settings(BaseSettings):
                 self.ledger_signing_key_path.strip()
                 or self.ledger_signing_key_b64.get_secret_value().strip()
             ),
+            "ledger_anchor_worm_configured": bool(self.ledger_anchor_worm_url.strip()),
             "ws_fanout_backend": self.ws_fanout_backend,
             "sandbox_runtime": self.sandbox_runtime,
             "ocr_backend": self.ocr_backend,

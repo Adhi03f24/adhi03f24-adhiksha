@@ -259,6 +259,7 @@ async def run_intake_agent(
                 artifact_id=art.artifact_id,
                 source_tool_call_id=pdf_tc,
                 execution_mode=exec_mode,
+                ocr_backend=settings.ocr_backend,
             )
             wrapper = pdf_out.untrusted_wrapper
             wrappers.append(wrapper)
@@ -273,13 +274,13 @@ async def run_intake_agent(
                         "sanitized_sha256": sha256_text(wrapper.sanitized_text),
                     },
                 )
-            if pdf_out.is_scanned_pdf:
+            if pdf_out.is_scanned_pdf and pdf_out.engine == "pypdf":
                 gaps.append(
                     DataGapItem(
                         source=f"pdf_extractor:{art.filename}",
                         reason="PDF contains little or no embedded text (likely scanned image PDF).",
                         impact="medium",
-                        remediation_hint="Run OCR on rendered PDF pages using Tesseract/Vision LLM.",
+                        remediation_hint="Install rapidocr-onnxruntime + pypdfium2 or Tesseract/Vision LLM to OCR scanned pages.",
                     )
                 )
             pdf_entry = ledger.append(

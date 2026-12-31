@@ -8,10 +8,11 @@ import hashlib
 import json
 import logging
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
+import httpx
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import (
@@ -25,6 +26,9 @@ from adhiksha.ledger.base import ForensicLedger
 
 logger = logging.getLogger(__name__)
 
+WormMirrorStatus = Literal["replicated", "failed", "unconfigured"]
+WORM_TIMEOUT_SECONDS = 5.0
+
 
 @dataclass(frozen=True)
 class AnchorRecord:
@@ -35,8 +39,10 @@ class AnchorRecord:
     signature_b64: str
     anchored_at_utc: str
     actor_id: str
+    worm_mirror: WormMirrorStatus = "unconfigured"
 
-    def to_dict(self) -> dict[str, Any]:
+    def signed_payload_dict(self) -> dict[str, Any]:
+        """Exact signed anchor JSON payload replicated to off-box WORM storage."""
         return {
             "anchor_id": self.anchor_id,
             "seq_id": self.seq_id,
@@ -46,6 +52,11 @@ class AnchorRecord:
             "anchored_at_utc": self.anchored_at_utc,
             "actor_id": self.actor_id,
         }
+
+    def to_dict(self) -> dict[str, Any]:
+        payload = self.signed_payload_dict()
+        payload["worm_mirror"] = self.worm_mirror
+        return payload
 
 
 def _canonical_payload(seq_id: int, head_hash: str, anchored_at_utc: str) -> bytes:
@@ -61,7 +72,7 @@ def _derive_key_id(pubkey: Ed25519PublicKey) -> str:
 
 
 class LedgerAnchorManager:
-    """Signs & verifies Ed25519 ledger checkpoints with key_id rotation and optional JSONL mirror."""
+    """Signs & verifies Ed25519 ledger checkpoints with key_id rotation, JSONL mirror, and optional WORM HTTP replication."""
 
     def __init__(self, settings: Settings, app_db: AppDatabase, ledger: ForensicLedger) -> None:
         self.settings = settings
@@ -130,8 +141,48 @@ class LedgerAnchorManager:
         """Register a historical public key for signature verification across key rotations."""
         self._keyring[key_id] = Ed25519PublicKey.from_public_bytes(base64.b64decode(pub_b64))
 
+    def _replicate_to_worm(self, anchor: AnchorRecord) -> WormMirrorStatus:
+        """POST signed anchor JSON to optional LEDGER_ANCHOR_WORM_URL with strict 5s timeout."""
+        worm_url = self.settings.ledger_anchor_worm_url.strip()
+        if not worm_url:
+            return "unconfigured"
+        if not worm_url.lower().startswith(("http://", "https://")):
+            logger.warning(
+                "LEDGER_ANCHOR_WORM_URL must use http:// or https:// scheme (anchor %s).",
+                anchor.anchor_id,
+            )
+            return "failed"
+
+        headers: dict[str, str] = {"Content-Type": "application/json"}
+        token = self.settings.ledger_anchor_worm_bearer_token.get_secret_value().strip()
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+
+        try:
+            resp = httpx.post(
+                worm_url,
+                json=anchor.signed_payload_dict(),
+                headers=headers,
+                timeout=WORM_TIMEOUT_SECONDS,
+            )
+            if 200 <= resp.status_code < 300:
+                return "replicated"
+            logger.warning(
+                "WORM anchor replication returned HTTP %s for anchor %s.",
+                resp.status_code,
+                anchor.anchor_id,
+            )
+            return "failed"
+        except (httpx.HTTPError, OSError, ValueError) as exc:
+            logger.warning(
+                "WORM anchor replication failed (%s) for anchor %s.",
+                type(exc).__name__,
+                anchor.anchor_id,
+            )
+            return "failed"
+
     def sign_current_head(self, *, actor_id: str = "system") -> AnchorRecord:
-        """Sign current (seq_id, head_hash) and persist anchor to SQLite + optional JSONL mirror."""
+        """Sign current (seq_id, head_hash), persist anchor, mirror locally, and replicate to WORM if configured."""
         seq_id, head_hash = self.ledger.get_head()
         anchored_at = dt.datetime.now(dt.UTC).isoformat()
         sig_bytes = self._private_key.sign(_canonical_payload(seq_id, head_hash, anchored_at))
@@ -144,13 +195,25 @@ class LedgerAnchorManager:
             signature_b64=sig_b64,
             anchored_at_utc=anchored_at,
             actor_id=actor_id,
+            worm_mirror="unconfigured",
         )
+        mirror = self.settings.ledger_anchor_mirror_path.strip()
+        if mirror:
+            mp = Path(mirror)
+            mp.parent.mkdir(parents=True, exist_ok=True)
+            with mp.open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps(anchor.signed_payload_dict(), sort_keys=True) + "\n")
+
+        # Replicate before the single immutable INSERT so trg_ledger_anchors_no_update stays intact.
+        worm_status = self._replicate_to_worm(anchor)
+        anchor = replace(anchor, worm_mirror=worm_status)
+
         with self.app_db.session() as conn:
             conn.execute(
                 """
                 INSERT INTO ledger_anchors (
-                    anchor_id, seq_id, head_hash, key_id, signature_b64, anchored_at_utc, actor_id
-                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                    anchor_id, seq_id, head_hash, key_id, signature_b64, anchored_at_utc, actor_id, worm_mirror
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     anchor.anchor_id,
@@ -160,14 +223,9 @@ class LedgerAnchorManager:
                     anchor.signature_b64,
                     anchor.anchored_at_utc,
                     anchor.actor_id,
+                    anchor.worm_mirror,
                 ),
             )
-        mirror = self.settings.ledger_anchor_mirror_path.strip()
-        if mirror:
-            mp = Path(mirror)
-            mp.parent.mkdir(parents=True, exist_ok=True)
-            with mp.open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps(anchor.to_dict(), sort_keys=True) + "\n")
         return anchor
 
     def list_anchors(self, limit: int = 50) -> list[AnchorRecord]:
@@ -176,18 +234,26 @@ class LedgerAnchorManager:
                 "SELECT * FROM ledger_anchors ORDER BY seq_id DESC, anchored_at_utc DESC LIMIT ?",
                 (limit,),
             ).fetchall()
-        return [
-            AnchorRecord(
-                anchor_id=str(r["anchor_id"]),
-                seq_id=int(r["seq_id"]),
-                head_hash=str(r["head_hash"]),
-                key_id=str(r["key_id"]),
-                signature_b64=str(r["signature_b64"]),
-                anchored_at_utc=str(r["anchored_at_utc"]),
-                actor_id=str(r["actor_id"]),
+        records: list[AnchorRecord] = []
+        for r in rows:
+            keys = set(r.keys())
+            raw_worm = str(r["worm_mirror"]) if "worm_mirror" in keys else "unconfigured"
+            worm_val: WormMirrorStatus = (
+                raw_worm if raw_worm in {"replicated", "failed", "unconfigured"} else "unconfigured"  # type: ignore[assignment]
             )
-            for r in rows
-        ]
+            records.append(
+                AnchorRecord(
+                    anchor_id=str(r["anchor_id"]),
+                    seq_id=int(r["seq_id"]),
+                    head_hash=str(r["head_hash"]),
+                    key_id=str(r["key_id"]),
+                    signature_b64=str(r["signature_b64"]),
+                    anchored_at_utc=str(r["anchored_at_utc"]),
+                    actor_id=str(r["actor_id"]),
+                    worm_mirror=worm_val,
+                )
+            )
+        return records
 
     def verify_latest_anchor(self) -> tuple[bool | None, str, AnchorRecord | None]:
         """Verify latest anchor signature AND confirm ledger contains matching seq_id/entry_hash."""

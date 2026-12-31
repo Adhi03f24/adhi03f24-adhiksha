@@ -17,7 +17,15 @@ COPY mcp_servers/__init__.py /app/mcp_servers/__init__.py
 COPY mcp_servers/common /app/mcp_servers/common
 COPY mcp_servers/mcp_web_re /app/mcp_servers/mcp_web_re
 
-RUN pip install --no-cache-dir ".[mcp,security,web-sandbox]" \
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libatomic1 ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN --mount=type=secret,id=extra_ca,required=false \
+    if [ -f /run/secrets/extra_ca ]; then \
+        export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; \
+    fi \
+    && pip install --no-cache-dir ".[mcp,security,web-sandbox]" \
     && mkdir -p /ms-playwright \
     && playwright install --with-deps chromium \
     && chmod -R a+rX /ms-playwright

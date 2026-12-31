@@ -34,6 +34,10 @@ _ROLE_RANK: dict[str, int] = {
 }
 
 
+class AccountDisabledError(Exception):
+    """Raised when valid credentials belong to a disabled officer account."""
+
+
 @dataclass(frozen=True)
 class AuthenticatedOfficer:
     """Verified principal bound to request context and immutable forensic ledger actor_id."""
@@ -45,6 +49,7 @@ class AuthenticatedOfficer:
     unit_name: str
     role: Role
     auth_method: Literal["local_jwt", "oidc_jwt", "service_api_key", "unauthenticated_demo"]
+    token_version: int = 0
 
     @property
     def ledger_actor_id(self) -> str:
@@ -104,6 +109,22 @@ class OfficerStore:
     def __init__(self, app_db: AppDatabase) -> None:
         self.app_db = app_db
 
+    @staticmethod
+    def _row_to_dict(r: Any) -> dict[str, Any]:
+        keys = set(r.keys())
+        is_active = bool(r["is_active"]) if "is_active" in keys else bool(r["active"])
+        return {
+            "officer_id": str(r["officer_id"]),
+            "username": str(r["username"]),
+            "full_name": str(r["full_name"]),
+            "badge_id": str(r["badge_id"]),
+            "unit_name": str(r["unit_name"]),
+            "role": str(r["role"]),
+            "is_active": is_active,
+            "active": is_active,
+            "created_at_utc": str(r["created_at_utc"]),
+        }
+
     def create_officer(
         self,
         *,
@@ -129,8 +150,8 @@ class OfficerStore:
                 """
                 INSERT INTO officers (
                     officer_id, username, password_hash, full_name, badge_id,
-                    unit_name, role, active, created_at_utc
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+                    unit_name, role, active, is_active, token_version, created_at_utc
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, 0, ?)
                 """,
                 (
                     officer_id,
@@ -150,6 +171,7 @@ class OfficerStore:
             "badge_id": badge_id.strip() or f"BADGE-{officer_id[-4:].upper()}",
             "unit_name": unit_name.strip() or "Cyber Crime Police Station",
             "role": role,
+            "is_active": True,
             "active": True,
             "created_at_utc": now_utc,
         }
@@ -158,7 +180,7 @@ class OfficerStore:
         clean_user = username.strip().lower()
         with self.app_db.session() as conn:
             row = conn.execute(
-                "SELECT * FROM officers WHERE username = ? AND active = 1",
+                "SELECT * FROM officers WHERE username = ?",
                 (clean_user,),
             ).fetchone()
         if row is None:
@@ -167,6 +189,11 @@ class OfficerStore:
             return None
         if not verify_password(password, str(row["password_hash"])):
             return None
+        keys = set(row.keys())
+        is_active = bool(row["is_active"]) if "is_active" in keys else bool(row["active"])
+        if not is_active:
+            raise AccountDisabledError(f"Officer account '{clean_user}' is disabled.")
+        token_version = int(row["token_version"]) if "token_version" in keys else 0
         raw_role = str(row["role"])
         role: Role = raw_role if raw_role in VALID_ROLES else "viewer"  # type: ignore[assignment]
         return AuthenticatedOfficer(
@@ -177,29 +204,79 @@ class OfficerStore:
             unit_name=str(row["unit_name"]),
             role=role,
             auth_method="local_jwt",
+            token_version=token_version,
         )
+
+    def get_auth_state(self, officer_id: str) -> tuple[bool, int] | None:
+        """Return (is_active, token_version) for a local officer ID, or None if not found."""
+        with self.app_db.session() as conn:
+            row = conn.execute(
+                "SELECT active, is_active, token_version FROM officers WHERE officer_id = ?",
+                (officer_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        is_active = bool(row["is_active"]) and bool(row["active"])
+        return is_active, int(row["token_version"])
+
+    def update_officer(
+        self,
+        *,
+        username: str,
+        is_active: bool | None = None,
+        password: str | None = None,
+    ) -> dict[str, Any] | None:
+        """Toggle is_active and/or reset password (salted scrypt), incrementing token_version on revocation."""
+        if is_active is None and password is None:
+            raise ValueError("Provide is_active and/or password to update.")
+        if password is not None and len(password) < 8:
+            raise ValueError("Password must be at least 8 characters.")
+        clean_user = username.strip().lower()
+        with self.app_db.session() as conn:
+            row = conn.execute(
+                "SELECT * FROM officers WHERE username = ?",
+                (clean_user,),
+            ).fetchone()
+            if row is None:
+                return None
+            sets: list[str] = []
+            params: list[Any] = []
+            bump_version = False
+            if is_active is not None:
+                flag = 1 if is_active else 0
+                sets.extend(["is_active = ?", "active = ?"])
+                params.extend([flag, flag])
+                if not is_active:
+                    bump_version = True
+            if password is not None:
+                sets.append("password_hash = ?")
+                params.append(hash_password(password))
+                bump_version = True
+            if bump_version:
+                sets.append("token_version = token_version + 1")
+            params.append(clean_user)
+            conn.execute(
+                f"UPDATE officers SET {', '.join(sets)} WHERE username = ?",  # noqa: S608
+                tuple(params),
+            )
+            updated = conn.execute(
+                """
+                SELECT officer_id, username, full_name, badge_id, unit_name, role, active, is_active, created_at_utc
+                FROM officers WHERE username = ?
+                """,
+                (clean_user,),
+            ).fetchone()
+        return self._row_to_dict(updated) if updated is not None else None
 
     def list_officers(self) -> list[dict[str, Any]]:
         with self.app_db.session() as conn:
             rows = conn.execute(
                 """
-                SELECT officer_id, username, full_name, badge_id, unit_name, role, active, created_at_utc
+                SELECT officer_id, username, full_name, badge_id, unit_name, role, active, is_active, created_at_utc
                 FROM officers ORDER BY created_at_utc ASC
                 """
             ).fetchall()
-        return [
-            {
-                "officer_id": str(r["officer_id"]),
-                "username": str(r["username"]),
-                "full_name": str(r["full_name"]),
-                "badge_id": str(r["badge_id"]),
-                "unit_name": str(r["unit_name"]),
-                "role": str(r["role"]),
-                "active": bool(r["active"]),
-                "created_at_utc": str(r["created_at_utc"]),
-            }
-            for r in rows
-        ]
+        return [self._row_to_dict(r) for r in rows]
 
     def ensure_bootstrap_admin(self, settings: Settings) -> bool:
         """Create initial admin account ONLY when explicitly configured via env (no hardcoded creds)."""
@@ -251,6 +328,7 @@ class TokenManager:
             "badge_id": officer.badge_id,
             "unit": officer.unit_name,
             "role": officer.role,
+            "tv": officer.token_version,
             "iss": "adhiksha-local",
             "iat": now,
             "exp": now + ttl_seconds,
@@ -303,6 +381,7 @@ class TokenManager:
             unit_name=str(claims.get("unit", self.settings.officer_default_unit)),
             role=role_val,
             auth_method="local_jwt",
+            token_version=int(claims.get("tv", 0)),
         )
 
     def _extract_oidc_role(self, claims: dict[str, Any]) -> Role:
@@ -382,6 +461,7 @@ class WSTicketStore:
                 "unit_name": officer.unit_name,
                 "role": officer.role,
                 "auth_method": officer.auth_method,
+                "token_version": officer.token_version,
             },
             sort_keys=True,
         )
@@ -404,7 +484,25 @@ class WSTicketStore:
             unit_name=str(data["unit_name"]),
             role=role_val,
             auth_method=auth_method,
+            token_version=int(data.get("token_version", 0)),
         )
+
+    def revoke_officer(self, officer_id: str) -> None:
+        """Delete queued SQLite/memory WS tickets issued for a disabled or reset officer."""
+        with self._lock:
+            to_drop = [k for k, rec in self._tickets.items() if rec.officer.officer_id == officer_id]
+            for k in to_drop:
+                self._tickets.pop(k, None)
+        if self._app_db is not None:
+            with self._app_db.session() as conn:
+                rows = conn.execute("SELECT ticket_hash, officer_json FROM ws_tickets").fetchall()
+                stale = [
+                    str(r["ticket_hash"])
+                    for r in rows
+                    if str(json.loads(str(r["officer_json"])).get("officer_id")) == officer_id
+                ]
+                for th in stale:
+                    conn.execute("DELETE FROM ws_tickets WHERE ticket_hash = ?", (th,))
 
     def issue(self, officer: AuthenticatedOfficer, case_id: str) -> tuple[str, int]:
         ticket = secrets.token_urlsafe(32)

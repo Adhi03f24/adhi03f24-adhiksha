@@ -12,6 +12,8 @@ import type {
   LedgerEntry,
   LedgerVerificationResult,
   NodeDetailResponse,
+  OfficerAccount,
+  OfficerRole,
   OSINTPivotResult,
   REReportResponse,
   RuntimeConfig,
@@ -168,6 +170,32 @@ export const api = {
   getHealth: () => apiFetch<HealthResponse>("/api/v1/health"),
   getAdapters: () => apiFetch<{ adapters: AdapterCapability[] }>("/api/v1/adapters"),
   getRuntimeConfig: () => apiFetch<RuntimeConfig>("/api/v1/config/runtime"),
+  listOfficers: () => apiFetch<{ items: OfficerAccount[] }>("/api/v1/auth/officers"),
+  createOfficer: (body: {
+    username: string;
+    password: string;
+    full_name: string;
+    badge_id: string;
+    unit_name?: string;
+    role: OfficerRole;
+  }) =>
+    apiFetch<{ officer: OfficerAccount }>("/api/v1/auth/officers", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  updateOfficer: (
+    username: string,
+    body: { is_active?: boolean; password?: string }
+  ) =>
+    apiFetch<{ officer: OfficerAccount }>(
+      `/api/v1/auth/officers/${encodeURIComponent(username)}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }
+    ),
   issueWsTicket: (caseId: string) =>
     apiFetch<{ ticket: string; case_id: string; expires_in: number }>("/api/v1/ws-ticket", {
       method: "POST",

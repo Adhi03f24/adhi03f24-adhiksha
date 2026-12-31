@@ -25,8 +25,12 @@ def _make_blank_png_bytes(color: tuple[int, int, int] = (255, 255, 255)) -> byte
 def test_demo_receipt_ocr_fallback_and_firewall_neutralization(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Ensure deterministic test of host fallback even if tesseract is later installed.
+    # Ensure deterministic test of host fallback even if tesseract or rapidocr is installed.
     monkeypatch.setattr("adhiksha.security.image_ocr.shutil.which", lambda _: None)
+    monkeypatch.setattr(
+        "adhiksha.security.image_ocr._try_rapidocr_ocr",
+        lambda _img: (None, "rapidocr disabled in unit test"),
+    )
 
     result = extract_text_from_image(
         DEMO_RECEIPT,
@@ -62,6 +66,10 @@ def test_demo_receipt_ocr_fallback_and_firewall_neutralization(
 
 def test_unknown_image_never_fabricates_ocr_text(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("adhiksha.security.image_ocr.shutil.which", lambda _: None)
+    monkeypatch.setattr(
+        "adhiksha.security.image_ocr._try_rapidocr_ocr",
+        lambda _img: (None, "rapidocr disabled in unit test"),
+    )
     png_bytes = _make_blank_png_bytes((240, 240, 240))
 
     result = extract_text_from_image(
@@ -111,6 +119,10 @@ def test_mocked_tesseract_path_runs_preprocessing_and_firewall(
 
 def test_vision_ocr_callable_and_disabled_backend(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("adhiksha.security.image_ocr.shutil.which", lambda _: None)
+    monkeypatch.setattr(
+        "adhiksha.security.image_ocr._try_rapidocr_ocr",
+        lambda _img: (None, "rapidocr disabled in unit test"),
+    )
     png_bytes = _make_blank_png_bytes()
 
     def _vision(data: bytes, mime_type: str) -> str:

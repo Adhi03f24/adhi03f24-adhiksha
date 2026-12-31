@@ -18,7 +18,7 @@ from adhiksha.api.deps import (
     get_current_officer,
     require_roles,
 )
-from adhiksha.security.auth import Role
+from adhiksha.security.auth import AccountDisabledError, Role
 
 router = APIRouter(prefix="/api/v1", tags=["auth"])
 
@@ -71,6 +71,11 @@ class CreateOfficerRequest(BaseModel):
     role: Role = "investigator"
 
 
+class UpdateOfficerRequest(BaseModel):
+    is_active: bool | None = None
+    password: str | None = Field(default=None, min_length=8, max_length=256)
+
+
 class WSTicketRequest(BaseModel):
     case_id: str = Field(min_length=1, max_length=120)
 
@@ -84,7 +89,15 @@ def login_officer(
     client_ip = request.client.host if request.client else "unknown"
     bucket = f"{client_ip}:{body.username.strip().lower()}"
     _check_login_rate_limit(bucket)
-    officer = container.officer_store.authenticate(body.username, body.password)
+    try:
+        officer = container.officer_store.authenticate(body.username, body.password)
+    except AccountDisabledError as exc:
+        _clear_login_failures(bucket)
+        raise APIError(
+            status_code=403,
+            error_code="ACCOUNT_DISABLED",
+            message="Officer account is disabled.",
+        ) from exc
     if officer is None:
         _record_login_failure(bucket)
         raise APIError(
@@ -145,6 +158,49 @@ def create_officer(
             message=str(exc),
         ) from exc
     return {"officer": created}
+
+
+@router.patch("/auth/officers/{username}")
+def update_officer(
+    username: str,
+    body: UpdateOfficerRequest,
+    container: AppContainer = Depends(get_container),
+    admin: AuthenticatedOfficer = Depends(require_roles("admin")),
+) -> dict[str, Any]:
+    target_username = username.strip().lower()
+    if body.is_active is False and target_username == admin.username.strip().lower():
+        raise APIError(
+            status_code=400,
+            error_code="CANNOT_DISABLE_SELF",
+            message="Administrators cannot disable their own account.",
+        )
+    if body.is_active is None and body.password is None:
+        raise APIError(
+            status_code=400,
+            error_code="INVALID_OFFICER",
+            message="Provide is_active and/or password to update.",
+        )
+    try:
+        updated = container.officer_store.update_officer(
+            username=target_username,
+            is_active=body.is_active,
+            password=body.password,
+        )
+    except ValueError as exc:
+        raise APIError(
+            status_code=400,
+            error_code="INVALID_OFFICER",
+            message=str(exc),
+        ) from exc
+    if updated is None:
+        raise APIError(
+            status_code=404,
+            error_code="OFFICER_NOT_FOUND",
+            message=f"Officer '{target_username}' not found.",
+        )
+    if body.is_active is False or body.password is not None:
+        container.ws_ticket_store.revoke_officer(str(updated["officer_id"]))
+    return {"officer": updated}
 
 
 @router.post("/ws-ticket")
